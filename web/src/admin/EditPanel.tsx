@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronRight, ExternalLink, Plus, RefreshCw, Star, Users, X } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronRight, ExternalLink, Plus, RefreshCw, Split, Star, Users, X } from "lucide-react";
 import { endpoints, ApiError, withBase, type AliasEntry, type Credit, type CreditIn, type MergeCandidate } from "../api";
 import { Autocomplete, Badge, Cover, InfoTip, Modal, Sheet, Switch, useToast } from "../ui";
 
@@ -152,6 +152,27 @@ export function EditPanel({ kind, id, name, override, image, imageCustom = false
   };
 
   const creditsChanged = JSON.stringify(artists) !== JSON.stringify(startCredits);
+
+  // Makes this album's version a track of its own, right away (one undo).
+  const splitOff = async (rel: number) => {
+    setBusy(true); setErr("");
+    try {
+      const res = await endpoints.splitRelease(id, rel);
+      onSaved();
+      toast({
+        text: "Split into its own track",
+        action: {
+          label: "Undo",
+          run: () => endpoints.undo(res.edit_id).then(onSaved)
+            .catch((e) => toast({ text: e instanceof ApiError ? e.message : "Couldn't undo." })),
+        },
+      });
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Couldn't split.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Credits every track on this album to its artists, right away (one undo).
   const applyToTracks = async () => {
@@ -412,6 +433,10 @@ export function EditPanel({ kind, id, name, override, image, imageCustom = false
                 {a.primary && !a.removed ? <Badge tone="accent">Primary</Badge> : !a.removed && a.id && (
                   <button className="btn btn-icon btn-plain" aria-label={`Make ${a.title} the primary album`}
                     onClick={() => setAlbums((x) => x.map((r, j) => ({ ...r, primary: j === i })))}><Star size={15} /></button>
+                )}
+                {!a.removed && a.id && (releases || []).length > 1 && (releases || []).some((r) => r.id === a.id) && (
+                  <button className="btn btn-icon btn-plain" disabled={busy} aria-label={`Split the version on ${a.title} into its own track`}
+                    title="Split into its own track" onClick={() => splitOff(a.id!)}><Split size={15} /></button>
                 )}
                 {a.removed
                   ? <button className="btn btn-plain" onClick={() => setAlbums((x) => x.map((r, j) => (j === i ? { ...r, removed: false } : r)))}>Keep</button>

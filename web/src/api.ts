@@ -301,6 +301,7 @@ export const endpoints = {
   removeLink: (kind: string, id: number, provider: string) => api.del(`/api/v1/admin/entities/${kind}/${id}/links/${provider}`),
   addRelease: (rec: number, body: { release_id?: number; title?: string }) => api.post(`/api/v1/admin/recordings/${rec}/releases`, body),
   removeRelease: (rec: number, rel: number) => api.del(`/api/v1/admin/recordings/${rec}/releases/${rel}`),
+  splitRelease: (rec: number, rel: number) => api.post<EditResult>(`/api/v1/admin/recordings/${rec}/split-release`, { release_id: rel }),
   setPrimaryRelease: (rec: number, rel: number) => api.put(`/api/v1/admin/recordings/${rec}/primary-release`, { release_id: rel }),
   setNoAlbum: (rec: number, on: boolean) => api.put<EditResult>(`/api/v1/admin/recordings/${rec}/no-album`, { no_album: on }),
   setImage: (kind: string, id: number, file: File) => {

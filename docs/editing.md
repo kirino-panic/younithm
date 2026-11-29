@@ -22,6 +22,10 @@ A merge with `once` (the merge dialog's "Apply changes to all further scrobbles"
 
 Splitting artist A ("Danny Brown & Underscores") into artists B and C replaces A's credit on every track and album with B and C, in A's place in the credit list (an artist already credited there keeps its row), and deletes A. The join phrases between B and C come from the split; the last takes A's. A's name, display name and aliases become rules in `artist_split`, so later listens credited that way resolve to B and C. Merging B away repoints its rules; a one-time merge drops them. Logged with the merge scope, so it and its undo need step-up.
 
+## Split a track by album
+
+Two versions that share a title, such as a Vocaloid original and its sung release on a sister album, can end up as one track when they're joined by name. "Split into its own track" on one of the track's albums gives that album's version a new track. The new track takes the album and every play from it, the catalogue ids whose cached answer lists that album, the ISRCs that only those answers carry, and the aliases that only its plays were submitted under, so later listens with those ids or that artist string find it. Its artists are the album's (or the track's, if the album has none). The original keeps everything else and, counting as edited by hand, isn't touched by matching. A track's only album, with no plays elsewhere, can't be split. Logged with the album scope, and undoable.
+
 ## Delete
 
 Deleting an entity deletes every scrobble of it. A track takes its scrobbles. An album takes the scrobbles played from it and the tracks that were only on it and have no scrobbles left. An artist takes the scrobbles of every track it is credited on, the tracks and albums credited to it alone, and its credit on shared ones; a scrobble left on a deleted album loses its album. Aliases, links and split rules go too, so a later listen with the same name makes a new entry. At most 50,000 scrobbles; logged as bulk, so it and its undo need step-up.
@@ -77,6 +81,7 @@ Under `/api/v1/admin`.
 | `PUT /entities/{kind}/{id}/aliases/spelling` | `{name, display}`; capitalization and spacing only |
 | `POST /entities/{kind}/{id}/aliases/remove` | `{name}`; it stays removed |
 | `POST /releases/{id}/apply-artists` | The album's artists onto every track on it |
+| `POST /recordings/{id}/split-release` | `{release_id, artists?}`: that album's version becomes its own track |
 | `POST /entities/{kind}/{id}/refresh` | Look a recording, or every recording on a release, up again; fills what's missing, like lengths. Not an edit |
 | `PUT /entities/{kind}/{id}/links` | Link a provider URL |
 | `DELETE /entities/{kind}/{id}/links/{provider}` | Remove a link |

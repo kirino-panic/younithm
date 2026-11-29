@@ -49,6 +49,7 @@ import (
 //	PUT    /api/v1/admin/entities/{kind}/{id}/aliases/spelling {name, display}  capitalization and spacing
 //	POST   /api/v1/admin/releases/{id}/apply-artists     the album's artists onto every track
 //	POST   /api/v1/admin/entities/{kind}/{id}/refresh    look the track (or every album track) up again
+//	POST   /api/v1/admin/recordings/{id}/split-release   {release_id, artists?}  that album's version becomes its own track
 //
 // Hooks lets the server react to edits other parts care about.
 type Hooks struct {
@@ -111,6 +112,7 @@ func Mount(r chi.Router, pools *db.Pools, hooks ...Hooks) {
 		r.Post(p+"/scrobbles/bulk/apply", h.bulkApply)
 		r.Post(p+"/entities/{kind}/{id}/merge", h.merge)
 		r.Post(p+"/artists/{id}/split", h.split)
+		r.Post(p+"/recordings/{id}/split-release", h.splitRelease)
 		r.Delete(p+"/entities/{kind}/{id}", h.deleteEntity)
 	})
 }
@@ -367,6 +369,26 @@ func (h *handlers) split(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.ed.Split(r.Context(), actor(r), id, in.Artists)
 	h.namesChanged(err)
+	done(w, res, err)
+}
+
+func (h *handlers) splitRelease(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		ReleaseID int64      `json:"release_id"`
+		Artists   []CreditIn `json:"artists"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	res, err := h.ed.SplitOffRelease(r.Context(), actor(r), id, in.ReleaseID, in.Artists)
+	h.namesChanged(err)
+	if err == nil && h.hooks.Refresh != nil {
+		_ = h.hooks.Refresh(KindRelease, in.ReleaseID) // the new track gets looked up
+	}
 	done(w, res, err)
 }
 
