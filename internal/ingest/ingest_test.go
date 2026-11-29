@@ -145,9 +145,10 @@ func TestNowPlaying(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `"playing":true`) {
 		t.Fatal(w.Body.String())
 	}
+	// Scrobbling the playing track leaves it playing.
 	do(h, "POST", "/1/submit-listens", single(time.Now().Unix(), "a", "t"), "tok")
 	w = do(h, "GET", "/api/v1/now-playing", "", "")
-	if strings.TrimSpace(w.Body.String()) != `{"playing":false}` {
+	if !strings.Contains(w.Body.String(), `"playing":true`) {
 		t.Fatal(w.Body.String())
 	}
 }

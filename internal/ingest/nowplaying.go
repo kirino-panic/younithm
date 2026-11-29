@@ -102,22 +102,17 @@ func (n *NowPlaying) SetImage(user int64, startedAt time.Time, c FoundCover) {
 	}
 }
 
-// ClearIfMatches clears now-playing when the finished listen is the current
-// track, and returns the catalogue cover that track was shown with, if any.
-func (n *NowPlaying) ClearIfMatches(user int64, artist, title string) FoundCover {
+// CoverIfMatches returns the catalogue cover now-playing was shown with when
+// the scrobbled listen is the current track. It leaves the entry alone:
+// clients scrobble partway through a track, so the track is still playing.
+func (n *NowPlaying) CoverIfMatches(user int64, artist, title string) FoundCover {
 	n.mu.Lock()
+	defer n.mu.Unlock()
 	e := n.cur[user]
-	hit := e != nil && Normalize(e.track.Artist) == Normalize(artist) && Normalize(e.track.Title) == Normalize(title)
-	var found FoundCover
-	if hit {
-		found = e.found
-		delete(n.cur, user)
+	if e != nil && Normalize(e.track.Artist) == Normalize(artist) && Normalize(e.track.Title) == Normalize(title) {
+		return e.found
 	}
-	n.mu.Unlock()
-	if hit {
-		n.notify()
-	}
-	return found
+	return FoundCover{}
 }
 
 // fallbackTrack is shown by the debug switch when the library has no tracks.

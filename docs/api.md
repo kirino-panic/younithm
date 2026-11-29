@@ -65,7 +65,7 @@ Each is subject to its visibility toggle and the per-IP rate limit.
 
 `range` is `all` (default), `week`, `month`, `year` or `latest_week` (the seven days up to the newest listen).
 
-A now-playing entry expires at its start plus the track's duration (plus 10 s), or after 5 minutes when no duration was sent. It clears early when a `single` listen of the same track arrives.
+A now-playing entry expires at its start plus the track's duration (plus 10 s), or after 5 minutes when no duration was sent. Scrobbling the track doesn't clear it, since clients scrobble partway through.
 
 ## Site
 

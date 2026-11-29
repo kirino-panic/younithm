@@ -168,7 +168,7 @@ func (h *Handler) submitListens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.ListenType == "single" {
-		h.keepCover(rels[0], h.np.ClearIfMatches(uid, batch[0].Artist, batch[0].Title))
+		h.keepCover(rels[0], h.np.CoverIfMatches(uid, batch[0].Artist, batch[0].Title))
 	}
 	if acc > 0 {
 		h.np.Scrobbled()
