@@ -113,5 +113,4 @@ Sent together, this matches what Spotify clients give Younithm:
 
 - **No UPCs.** Younithm fetches the album's barcode from Apple itself once it has the album id.
 - **One play, one scrobble.** Apple's recently-played history has no timestamps, so record when you first saw each play and never send the same play twice. Younithm drops a scrobble as a duplicate only when the same artist and title already exist within a few seconds of `listened_at` (2 s by default), so a re-sent play with a different estimated time counts as a new play.
-- **Backlog:** use `"listen_type": "import"` with up to 1000 listens in `payload`.
 - **Now playing (optional):** same body with `"listen_type": "playing_now"`, exactly one listen, and **no** `listened_at`.
