@@ -42,7 +42,7 @@ A recording with nothing left to try is marked `no_match`. One waiting on a prov
 - **Search.** Run only while nothing worth a candidate has been found: title, artist and album as exact phrases; then without the album and without feature or remaster tags; then, on MusicBrainz, looser word searches (artist + album, title + album, title + artist). Every result is pooled and scored the same way, so a looser query finds more but never links on less.
 - **Corroboration.** Duration within 3 s and the album's release date confirm a match. Dates compare at the coarser precision (`2025` agrees with `2025-11-14`).
 - **MusicBrainz track ids.** Some exports send a track id where a recording id belongs. When a held id isn't found as a recording, a track-id lookup resolves it and the real recording id is linked beside it.
-- **Reissued Apple songs.** Old Apple exports hold song ids Apple no longer knows, since a reissue moves a song to a new id. When a held Apple id isn't found, Apple's `filter[equivalents]` is asked for it, one id per request, and only a single answer is taken. That song counts as the id the listen named: its credits replace the artist string and its ISRC is linked. If another recording already holds the song, the two are merged once ISRC and length agree.
+- **Reissued Apple songs.** Old Apple exports hold song ids Apple no longer knows, since a reissue moves a song to a new id. When a held Apple id isn't found, Apple's `filter[equivalents]` is asked for it, one id per request, and only a single answer is taken. That answer is sometimes another version (a remaster, a re-recording, the album cut of a single), so it counts only when an album one of the track's plays named holds the answer's Apple album id. Then it counts as the id the listen named: its credits replace the artist string, its ISRC is linked, and if another recording already holds the song, the two are merged once ISRC and length agree. Otherwise the id stays unresolved and none of the answer's ISRC, album, length or credits reach the track. The answer is cached apart (`apple.track.unproven`) and counts as soon as such an album turns up. Until then it waits in **Review**, beside the albums the plays named: **Same song** links it as the id the listen named (confirmed and pinned, so its credits, ISRC and album follow, and a track that already holds the song is flagged to merge), and **Different version** rejects it for that track for good.
 - **Apple dates.** Apple reports a song's own date, not the album's, so the album date is fetched separately.
 
 ### Consent and candidates
@@ -74,7 +74,10 @@ All under `/api/v1/admin`, admin session required.
 | `POST /review/links/{id}/reject` | Reject a candidate |
 | `POST /review/recordings/{id}/rematch` | Queue a recording again |
 | `POST /review/recordings/{id}/link` | Link a provider URL by hand, `{"url": ...}` |
-| `GET /enrichment` | Queue counts by status |
+| `GET /review/equivalents` | Retired Apple ids whose equivalent no album proves |
+| `POST /review/equivalents/accept` | Take the song for the track, `{"recording_id", "song_id"}` |
+| `POST /review/equivalents/reject` | Never take it for the track, same body |
+| `GET /enrichment` | Queue counts by status, `review_pending` (candidates and equivalents) and `equivalents_pending` |
 | `POST /enrichment/requeue` | Queue every recording again |
 | `GET`/`PUT /matching` | High-precision mode |
 | `POST /connections/{provider}/check` | Test stored credentials, or `{"values": {...}}` without storing them |

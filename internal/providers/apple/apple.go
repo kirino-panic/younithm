@@ -73,6 +73,7 @@ var (
 	_ providers.AlbumLookup = (*Client)(nil)
 
 	_ providers.TrackIDLookup = (*Client)(nil)
+	_ providers.StandInLookup = (*Client)(nil)
 
 	_ providers.ReleaseTracksLookup = (*Client)(nil)
 )
@@ -360,6 +361,9 @@ func (c *Client) LookupTrackID(ctx context.Context, id string) (*providers.Track
 	t := out.Data[0].toTrack()
 	return &t, nil
 }
+
+// StandsIn says LookupTrackID's answer may be another version of the song.
+func (c *Client) StandsIn() {}
 
 // LookupISRC returns at most one track: Apple lists one song per release, all
 // sharing the ISRC, and the first is Apple's own preferred ordering. Several

@@ -215,7 +215,7 @@ func (m *Manager) resolveByAlbum(ctx context.Context, rc recordingCtx, held []he
 			}
 			conf = 1
 		}
-		mbTrack, err := m.getTrack(ctx, mbp, rt.RecordingID)
+		mbTrack, err := m.getTrack(ctx, mbp, rt.RecordingID, 0)
 		if err != nil {
 			if isRateLimited(err) {
 				return nil, err

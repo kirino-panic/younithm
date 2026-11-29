@@ -139,6 +139,15 @@ type TrackIDLookup interface {
 	LookupTrackID(ctx context.Context, id string) (*Track, error)
 }
 
+// StandInLookup marks a TrackIDLookup whose answer stands in for the id rather
+// than being it: Apple's equivalents name the song that replaced a retired id,
+// which is sometimes another version (a remaster, a re-recording, the album
+// cut of a single). Matching takes such an answer only with catalogue proof
+// that it is the song that was played.
+type StandInLookup interface {
+	StandsIn()
+}
+
 // ReleaseTracksLookup is an optional capability: the tracks of one release, by
 // the release's own id, each as a Track (its recording id, title, credits and
 // the release it is on). A listen whose history named its release can be
