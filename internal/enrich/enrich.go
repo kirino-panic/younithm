@@ -551,6 +551,15 @@ func (m *Manager) handle(ctx context.Context, j job) {
 		}
 	}
 
+	// Albums of ours the catalogue proves the recording is not on (misplaced.go).
+	misplaced, err := m.misplaced(ctx, j.recordingID, held)
+	if retryLater(err) {
+		return
+	}
+	if err != nil {
+		log.Printf("enrich: recording %d: album check: %v", j.recordingID, err)
+	}
+
 	// The album's release date, from our release or else from the lookups above:
 	// the ladder uses it to tell editions apart, with no request of its own.
 	if rc.releaseDate == "" {
@@ -653,7 +662,7 @@ func (m *Manager) handle(ctx context.Context, j job) {
 	if retryLater(err) {
 		return
 	}
-	outcome, err := m.store(ctx, j.recordingID, held, res, albums, albumEvidence{ids: rc.releaseIDs, stale: stale})
+	outcome, err := m.store(ctx, j.recordingID, held, res, albums, albumEvidence{ids: rc.releaseIDs, stale: stale, misplaced: misplaced})
 	if err != nil {
 		m.fail(ctx, j, err)
 		return
@@ -896,6 +905,7 @@ WHERE entity_type='recording' AND entity_id=? AND status <> 'candidate' ORDER BY
 // tracklists contradict, which an auto link from the same provider replaces.
 type albumEvidence struct {
 	ids, stale map[string][]string
+	misplaced  []misplacement // albums the recording is proven not on
 }
 
 func (m *Manager) store(ctx context.Context, recID int64, held []heldTrack, res match.Result, albums map[string]providers.Album, ev albumEvidence) (string, error) {
@@ -920,6 +930,11 @@ func (m *Manager) store(ctx context.Context, recID int64, held []heldTrack, res 
 			if h.credits == trusted {
 				ordered = append(ordered, h)
 			}
+		}
+	}
+	for _, mp := range ev.misplaced {
+		if err := moveOffRelease(ctx, tx, recID, mp); err != nil {
+			return "", err
 		}
 	}
 	var applied []albumSource // every track applied, for the release gap fill below
