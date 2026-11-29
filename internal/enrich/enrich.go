@@ -506,7 +506,7 @@ func (m *Manager) handle(ctx context.Context, j job) {
 			blocked = true
 			continue
 		}
-		t, err := m.getTrack(ctx, p, lk.id)
+		t, err := m.getTrack(ctx, p, lk.id, j.recordingID)
 		if err == nil && lk.replaceable() && len(rc.releaseIDs[lk.provider]) > 0 {
 			off, offErr := m.offAlbum(ctx, p, t, rc.releaseIDs[lk.provider])
 			if retryLater(offErr) {
@@ -671,11 +671,20 @@ func (m *Manager) handle(ctx context.Context, j job) {
 	m.finish(ctx, j.id, StatusDone, j.attempts, outcome, "", time.Time{})
 }
 
-// getTrack fetches a recording from a provider by an id the recording holds. An
-// id the provider does not know as a recording may be a track id (histories
-// mix them up: MusicBrainz's release-track ids look just like recording ids),
-// so before giving up a provider that can resolve those is asked as well.
-func (m *Manager) getTrack(ctx context.Context, p providers.Provider, id string) (*providers.Track, error) {
+// getTrack fetches a recording from a provider by an id recording rec holds.
+// An id the provider does not know as a recording may be a track id
+// (histories mix them up: MusicBrainz's release-track ids look just like
+// recording ids), so before giving up a provider that can resolve those is
+// asked as well.
+//
+// A resolved answer is cached under "<provider>.track", where the merge proof
+// and the album split read it as the song the id stands for. An answer that
+// only stands in for the id (Apple's equivalents, see providers.StandInLookup)
+// counts only while an album the recording's plays named holds that answer's
+// album id. Until then it is cached under "<provider>.track.unproven", which
+// nothing else reads, and the id stays unresolved: another version's ISRC,
+// album, length and credits never reach the track.
+func (m *Manager) getTrack(ctx context.Context, p providers.Provider, id string, rec int64) (*providers.Track, error) {
 	t, err := m.getTrackByID(ctx, p, id)
 	if !errors.Is(err, providers.ErrNotFound) {
 		return t, err
@@ -684,36 +693,96 @@ func (m *Manager) getTrack(ctx context.Context, p providers.Provider, id string)
 	if !ok {
 		return t, err
 	}
+	_, standIn := p.(providers.StandInLookup)
 	// Cached apart from recordings, so a "not found" from before this lookup
 	// existed does not hide the answer, and a miss is remembered like any other.
 	name := p.Name() + ".track"
-	if m.snaps != nil {
-		if e, err := m.snaps.Get(ctx, name, id, snapshot.KindRecording); err == nil && e != nil && e.Fresh(m.o.Now()) {
-			if e.NotFound {
-				return nil, providers.ErrNotFound
-			}
-			var t providers.Track
-			if json.Unmarshal(e.Raw, &t) == nil && t.ProviderID != "" {
-				markTrackDates(&t)
-				return &t, nil
-			}
+	unproven := name + ".unproven"
+	from := name
+	t, hit, err := m.cachedTrack(ctx, name, id)
+	if !hit && standIn {
+		from = unproven
+		t, hit, err = m.cachedTrack(ctx, unproven, id)
+	}
+	if !hit {
+		from = ""
+		t, err = tl.LookupTrackID(ctx, id)
+		if m.snaps != nil && errors.Is(err, providers.ErrNotFound) {
+			_ = m.snaps.PutNotFound(ctx, name, id, snapshot.KindRecording, 0)
 		}
 	}
-	t, err = tl.LookupTrackID(ctx, id)
-	if m.snaps != nil {
-		switch {
-		case errors.Is(err, providers.ErrNotFound):
-			_ = m.snaps.PutNotFound(ctx, name, id, snapshot.KindRecording, 0)
-		case err == nil:
-			if b, e := json.Marshal(t); e == nil {
-				_ = m.snaps.Put(ctx, name, id, snapshot.KindRecording, b, 0)
+	if err != nil {
+		return nil, err
+	}
+	to := name
+	if standIn {
+		proven, err := m.namedAlbumHolds(ctx, rec, t)
+		if err != nil {
+			return nil, err
+		}
+		if !proven {
+			to = unproven
+		}
+	}
+	if m.snaps != nil && to != from {
+		if b, e := json.Marshal(t); e == nil {
+			_ = m.snaps.Put(ctx, to, id, snapshot.KindRecording, b, 0)
+			if from != "" {
+				_, _ = m.db.ExecContext(ctx, `DELETE FROM provider_snapshot WHERE provider = ? AND provider_id = ? AND kind = ?`, from, id, snapshot.KindRecording)
+			}
+			if from == "" { // Apple's answer about its own id, whichever version it is
 				if cur, e := m.snaps.Get(ctx, p.Name(), t.ProviderID, snapshot.KindRecording); e != nil || cur == nil || !cur.Fresh(m.o.Now()) || cur.NotFound {
 					_ = m.snaps.Put(ctx, p.Name(), t.ProviderID, snapshot.KindRecording, b, 0)
 				}
 			}
 		}
 	}
-	return t, err
+	if to == unproven {
+		return nil, providers.ErrNotFound
+	}
+	return t, nil
+}
+
+// cachedTrack reads a fresh cached answer: hit is false when there is none,
+// and a cached miss is ErrNotFound.
+func (m *Manager) cachedTrack(ctx context.Context, provider, id string) (t *providers.Track, hit bool, err error) {
+	if m.snaps == nil {
+		return nil, false, nil
+	}
+	e, err := m.snaps.Get(ctx, provider, id, snapshot.KindRecording)
+	if err != nil || e == nil || !e.Fresh(m.o.Now()) {
+		return nil, false, nil
+	}
+	if e.NotFound {
+		return nil, true, providers.ErrNotFound
+	}
+	var tr providers.Track
+	if json.Unmarshal(e.Raw, &tr) != nil || tr.ProviderID == "" {
+		return nil, false, nil
+	}
+	markTrackDates(&tr)
+	return &tr, true, nil
+}
+
+// namedAlbumHolds reports whether an album that one of the recording's plays
+// named (the play's own album, not one matching filled in) holds one of the
+// track's album ids from its catalogue.
+func (m *Manager) namedAlbumHolds(ctx context.Context, rec int64, t *providers.Track) (bool, error) {
+	var ids []any
+	for _, r := range t.Releases {
+		if r.ProviderID != "" {
+			ids = append(ids, r.ProviderID)
+		}
+	}
+	if len(ids) == 0 || rec == 0 {
+		return false, nil
+	}
+	var n int
+	err := m.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scrobble sc
+JOIN external_link l ON l.entity_type = 'release' AND l.entity_id = sc.release_id AND l.provider = ? AND l.status IN ('auto', 'confirmed')
+WHERE sc.recording_id = ? AND trim(COALESCE(sc.raw_album, '')) <> '' AND l.provider_id IN (`+placeholders(len(ids))+`))`,
+		append([]any{t.Provider, rec}, ids...)...).Scan(&n)
+	return n == 1, err
 }
 
 // getTrackByID is getTrack for an id that is the provider's own recording id,
@@ -1207,4 +1276,9 @@ AND provider=? AND provider_id=? AND status='auto' AND pinned=0`, recID, provide
 		}
 	}
 	return nil
+}
+
+// placeholders is "?, ?, …" for n arguments.
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
 }

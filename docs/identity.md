@@ -37,7 +37,7 @@ No network calls; this runs at ingest and import.
 
 Enrichment (see [providers.md](providers.md)) only adds ids, names, artwork and corrections. It never decides whether an entity exists.
 
-- **Catalogue lookups.** For each id a recording holds, the provider is asked for the ISRC, credits, album and their ids. The ISRC then finds the recording on the other providers.
+- **Catalogue lookups.** For each id a recording holds, the provider is asked for the ISRC, credits, album and their ids. The ISRC then finds the recording on the other providers. A retired Apple id that Apple's equivalents resolve counts only when an album the plays named holds the answer's album, since the answer may be another version.
 - **Credits from a catalogue the listen named.** When a listen carried a catalogue id, that catalogue's credit list replaces the artist string, in its order with its join phrases. An artist that drops out becomes a recording alias, so the same listen still resolves.
 - **Ids we found ourselves never replace credits.** A link found by ISRC or a fuzzy search attaches ids only to artists with an equal name or an id we already hold. It never pairs differently named artists by position.
 - **A fuller list adds artists.** Another catalogue may add artists, never remove them, and only when every artist we hold pairs with one of its credits by id or equal name.

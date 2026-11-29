@@ -1001,7 +1001,7 @@ func TestCachedAppleAnswersWithoutTheFlagAreStillMarked(t *testing.T) {
 	if err := e.m.snaps.Put(context.Background(), providers.AppleMusic, "1800000002", snapshot.KindRecording, []byte(old), 0); err != nil {
 		t.Fatal(err)
 	}
-	tr, err := e.m.getTrack(context.Background(), ap, "1800000002")
+	tr, err := e.m.getTrack(context.Background(), ap, "1800000002", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
