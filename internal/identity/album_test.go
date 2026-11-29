@@ -122,6 +122,19 @@ func TestAppleURLParsing(t *testing.T) {
 	}
 }
 
+func TestAppleStorefrontFromURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://music.apple.com/jp/album/foo/111?i=222": "jp",
+		"https://music.apple.com/US/song/name/67890":     "us",
+		"https://music.apple.com/album/foo/111":          "",
+		"https://example.com/jp/album/foo/111":           "",
+	} {
+		if got := AppleStorefrontFromURL(in); got != want {
+			t.Errorf("%q: %q want %q", in, got, want)
+		}
+	}
+}
+
 func TestAliasKeysMatchEditKeys(t *testing.T) {
 	if ArtistAliasKey(" Foo  Bar ") != edit.ArtistKey(" Foo  Bar ") ||
 		RecordingAliasKey("A  b", " T ") != edit.RecordingKey("A  b", " T ") ||

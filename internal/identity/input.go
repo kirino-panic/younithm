@@ -46,6 +46,7 @@ type Input struct {
 	RecordingMBID, ReleaseMBID, ReleaseGroupMBID string
 	SpotifyTrackID, SpotifyAlbumID               string
 	AppleSongID, AppleAlbumID, ISRC              string
+	AppleStorefront                              string // of the Apple link the ids came from ("jp")
 
 	// Tier C: ListenBrainz mbid_mapping ids that were NOT corroborated. They
 	// are stored as candidates only.
@@ -122,6 +123,9 @@ func Parse(raw json.RawMessage, base Input) Input {
 		}
 		if in.AppleAlbumID == "" {
 			in.AppleAlbumID = AppleAlbumFromURL(origin)
+		}
+		if in.AppleStorefront == "" {
+			in.AppleStorefront = AppleStorefrontFromURL(origin)
 		}
 	}
 	if in.DurationMs == 0 {
@@ -371,6 +375,20 @@ func AppleAlbumFromURL(s string) string {
 		}
 	}
 	return ""
+}
+
+// AppleStorefrontFromURL returns the storefront of an Apple Music URL, the
+// first path segment of "music.apple.com/<storefront>/...", or "".
+func AppleStorefrontFromURL(s string) string {
+	u, err := url.Parse(strings.TrimSpace(s))
+	if err != nil || !strings.HasSuffix(u.Host, "music.apple.com") {
+		return ""
+	}
+	sf := strings.ToLower(strings.SplitN(strings.Trim(u.Path, "/"), "/", 2)[0])
+	if len(sf) != 2 || sf[0] < 'a' || sf[0] > 'z' || sf[1] < 'a' || sf[1] > 'z' {
+		return ""
+	}
+	return sf
 }
 
 func isDigits(s string) bool {

@@ -360,7 +360,7 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 			in := npInput(raw, t)
 			f := remoteArt.Find(ctx, artwork.RemoteIDs{
 				SpotifyAlbum: in.SpotifyAlbumID, AppleAlbum: in.AppleAlbumID, ReleaseMBID: in.ReleaseMBID,
-				SpotifyTrack: in.SpotifyTrackID, AppleSong: in.AppleSongID,
+				SpotifyTrack: in.SpotifyTrackID, AppleSong: in.AppleSongID, AppleStorefront: in.AppleStorefront,
 			})
 			return ingest.FoundCover{URL: f.URL, Album: f.Album}
 		},

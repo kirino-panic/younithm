@@ -278,8 +278,10 @@ func artworkRefs(a *artwork, kind string) []providers.ImageRef {
 
 // ---- Provider methods ----
 
-func (c *Client) cat(path string) string {
-	return "/catalog/" + url.PathEscape(c.cfg.Storefront) + path
+func (c *Client) cat(path string) string { return catIn(c.cfg.Storefront, path) }
+
+func catIn(storefront, path string) string {
+	return "/catalog/" + url.PathEscape(storefront) + path
 }
 
 const songInclude = "include=albums,artists"
@@ -317,11 +319,17 @@ func tracks(rs []resource) []providers.Track {
 }
 
 func (c *Client) GetTrack(ctx context.Context, id string) (*providers.Track, error) {
-	if !digits(id) {
+	return c.GetTrackIn(ctx, c.cfg.Storefront, id)
+}
+
+// GetTrackIn is GetTrack in another storefront, for an id taken from a link
+// to that storefront.
+func (c *Client) GetTrackIn(ctx context.Context, storefront, id string) (*providers.Track, error) {
+	if !digits(id) || !StorefrontOK(storefront) {
 		return nil, providers.ErrNotFound
 	}
 	var out struct{ Data []resource }
-	if err := c.get(ctx, c.cat("/songs/"+id+"?"+songInclude), &out); err != nil {
+	if err := c.get(ctx, catIn(storefront, "/songs/"+id+"?"+songInclude), &out); err != nil {
 		return nil, err
 	}
 	if len(out.Data) == 0 {
@@ -439,11 +447,16 @@ func (c *Client) LookupReleaseTracks(ctx context.Context, id string) ([]provider
 
 // GetArtwork takes an Apple Music album id.
 func (c *Client) GetArtwork(ctx context.Context, albumID string) ([]providers.ImageRef, error) {
-	if !digits(albumID) {
+	return c.GetArtworkIn(ctx, c.cfg.Storefront, albumID)
+}
+
+// GetArtworkIn is GetArtwork in another storefront.
+func (c *Client) GetArtworkIn(ctx context.Context, storefront, albumID string) ([]providers.ImageRef, error) {
+	if !digits(albumID) || !StorefrontOK(storefront) {
 		return nil, providers.ErrNotFound
 	}
 	var out struct{ Data []resource }
-	if err := c.get(ctx, c.cat("/albums/"+albumID), &out); err != nil {
+	if err := c.get(ctx, catIn(storefront, "/albums/"+albumID), &out); err != nil {
 		return nil, err
 	}
 	if len(out.Data) == 0 {
@@ -465,6 +478,11 @@ func (c *Client) GetArtistImage(ctx context.Context, artistID string) ([]provide
 		return nil, providers.ErrNotFound
 	}
 	return artworkRefs(out.Data[0].Attributes.Artwork, "artist"), nil
+}
+
+// StorefrontOK reports whether s looks like a storefront code ("us", "jp").
+func StorefrontOK(s string) bool {
+	return len(s) == 2 && s[0] >= 'a' && s[0] <= 'z' && s[1] >= 'a' && s[1] <= 'z'
 }
 
 func digits(s string) bool {

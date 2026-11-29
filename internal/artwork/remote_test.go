@@ -62,3 +62,38 @@ func TestRemoteDoesNotRememberOutages(t *testing.T) {
 		t.Fatalf("asked %d times, want 2", n)
 	}
 }
+
+// inStorefront is a fake Apple that only has albums in one storefront.
+type inStorefront struct {
+	*fake
+	sf string
+}
+
+func (f *inStorefront) GetTrackIn(context.Context, string, string) (*providers.Track, error) {
+	return nil, providers.ErrNotFound
+}
+func (f *inStorefront) GetArtworkIn(ctx context.Context, sf, id string) ([]providers.ImageRef, error) {
+	if sf != f.sf {
+		return nil, providers.ErrNotFound
+	}
+	return f.GetArtwork(ctx, id)
+}
+
+func TestRemoteAsksTheLinksStorefront(t *testing.T) {
+	ap := &inStorefront{&fake{name: providers.AppleMusic, art: map[string][]providers.ImageRef{"123": {{URL: "jp", Kind: "front"}}}}, "jp"}
+	r := &Remote{Registry: registry(ap)}
+	if f := r.Find(context.Background(), RemoteIDs{AppleAlbum: "123", AppleStorefront: "jp"}); f.URL != "jp" {
+		t.Fatalf("%+v", f)
+	}
+}
+
+func TestRemoteAsksAgainOnceConfigured(t *testing.T) {
+	ap := &fake{name: providers.AppleMusic, err: providers.ErrNotConfigured, art: map[string][]providers.ImageRef{"123": {{URL: "c", Kind: "front"}}}}
+	r := &Remote{Registry: registry(ap)}
+	ids := RemoteIDs{AppleAlbum: "123"}
+	r.Find(context.Background(), ids)
+	ap.err = nil // keys saved
+	if f := r.Find(context.Background(), ids); f.URL != "c" {
+		t.Fatalf("%+v", f)
+	}
+}

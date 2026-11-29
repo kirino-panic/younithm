@@ -281,3 +281,30 @@ func TestLookupReleaseTracksFollowsPagesAndSkipsVideos(t *testing.T) {
 		t.Fatalf("missing album: %v", err)
 	}
 }
+
+func TestStorefrontLookups(t *testing.T) {
+	e := setup(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/catalog/jp/songs/1001":
+			w.Write([]byte(`{"data":[` + songJSON + `]}`))
+		case "/catalog/jp/albums/2002":
+			w.Write([]byte(`{"data":[{"id":"2002","attributes":{"artwork":{"url":"http://i/{w}x{h}bb.jpg","width":800,"height":800}}}]}`))
+		default:
+			w.WriteHeader(404)
+		}
+	})
+	ctx := context.Background()
+	if tr, err := e.c.GetTrackIn(ctx, "jp", "1001"); err != nil || tr.Releases[0].ProviderID != "2002" {
+		t.Fatalf("%+v %v", tr, err)
+	}
+	if art, err := e.c.GetArtworkIn(ctx, "jp", "2002"); err != nil || len(art) == 0 {
+		t.Fatalf("%+v %v", art, err)
+	}
+	if _, err := e.c.GetArtwork(ctx, "2002"); !errors.Is(err, providers.ErrNotFound) {
+		t.Fatalf("us storefront: %v", err)
+	}
+	n := atomic.LoadInt32(&e.calls)
+	if _, err := e.c.GetArtworkIn(ctx, "../x", "2002"); !errors.Is(err, providers.ErrNotFound) || atomic.LoadInt32(&e.calls) != n {
+		t.Fatalf("bad storefront asked: %v", err)
+	}
+}

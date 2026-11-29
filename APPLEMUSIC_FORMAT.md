@@ -50,7 +50,7 @@ Success is `200 {"status":"ok","accepted":1,"duplicates":0}`. A `401` means the 
 | `artist_name` | `artistName` | Required. The display string, sent as is |
 | `track_name` | `name` | Required |
 | `release_name` | `albumName` | Send as is; don't strip " - Single" / " - EP" |
-| `origin_url` | `url` | **Most important.** Younithm reads the album id from `/album/<name>/<id>` and the song id from `?i=<id>`. Use the album URL form so both are present |
+| `origin_url` | `url` | **Most important.** Younithm reads the album id from `/album/<name>/<id>` and the song id from `?i=<id>`. Use the album URL form so both are present. Keep the storefront (`/jp/`): ids are looked up there |
 | `isrc` | `isrc` | Fallback key |
 | `duration_ms` | `durationInMillis` | Integer |
 | `music_service` | always `"music.apple.com"` | |

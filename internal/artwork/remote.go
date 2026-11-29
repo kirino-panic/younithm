@@ -15,10 +15,19 @@ import (
 type RemoteIDs struct {
 	SpotifyAlbum, AppleAlbum, ReleaseMBID string
 	SpotifyTrack, AppleSong               string
+	// AppleStorefront is the storefront the Apple ids came from ("jp"), when
+	// known. An id from one storefront may not exist in another.
+	AppleStorefront string
 }
 
 func (ids RemoteIDs) key() string {
-	return strings.Join([]string{ids.SpotifyAlbum, ids.AppleAlbum, ids.ReleaseMBID, ids.SpotifyTrack, ids.AppleSong}, "|")
+	return strings.Join([]string{ids.SpotifyAlbum, ids.AppleAlbum, ids.ReleaseMBID, ids.SpotifyTrack, ids.AppleSong, ids.AppleStorefront}, "|")
+}
+
+// storefrontLookup is a provider that can ask a given storefront.
+type storefrontLookup interface {
+	GetTrackIn(ctx context.Context, storefront, id string) (*providers.Track, error)
+	GetArtworkIn(ctx context.Context, storefront, albumID string) ([]providers.ImageRef, error)
 }
 
 // remoteCacheSize bounds the remembered answers; the cache starts over when full.
@@ -44,7 +53,7 @@ type Remote struct {
 // Find returns the provider's cover for ids; its URL is "" when none has one.
 func (r *Remote) Find(ctx context.Context, ids RemoteIDs) Found {
 	k := ids.key()
-	if k == "||||" {
+	if k == "|||||" {
 		return Found{}
 	}
 	r.mu.Lock()
@@ -73,15 +82,22 @@ var (
 
 func (r *Remote) find(ctx context.Context, ids RemoteIDs) (Found, bool) {
 	final := true
-	try := func(names []string, album, track string) Found {
+	try := func(names []string, album, track, sf string) Found {
 		for _, name := range names {
 			p, ok := r.Registry.Get(name)
 			if !ok {
 				continue
 			}
+			getTrack, getArtwork := p.GetTrack, p.GetArtwork
+			if sl, ok := p.(storefrontLookup); ok && sf != "" {
+				getTrack = func(ctx context.Context, id string) (*providers.Track, error) { return sl.GetTrackIn(ctx, sf, id) }
+				getArtwork = func(ctx context.Context, id string) ([]providers.ImageRef, error) {
+					return sl.GetArtworkIn(ctx, sf, id)
+				}
+			}
 			id, title := album, ""
 			if id == "" && track != "" {
-				t, err := p.GetTrack(ctx, track)
+				t, err := getTrack(ctx, track)
 				if !answered(err, &final) || t == nil || len(t.Releases) == 0 {
 					continue
 				}
@@ -90,7 +106,7 @@ func (r *Remote) find(ctx context.Context, ids RemoteIDs) (Found, bool) {
 			if id == "" {
 				continue
 			}
-			refs, err := p.GetArtwork(ctx, id)
+			refs, err := getArtwork(ctx, id)
 			if !answered(err, &final) {
 				continue
 			}
@@ -101,19 +117,19 @@ func (r *Remote) find(ctx context.Context, ids RemoteIDs) (Found, bool) {
 		return Found{}
 	}
 	for _, step := range []struct {
-		names        []string
-		album, track string
+		names            []string
+		album, track, sf string
 	}{
-		{spotifyOnly, ids.SpotifyAlbum, ""},
-		{appleAny, ids.AppleAlbum, ""},
-		{mbOnly, ids.ReleaseMBID, ""},
-		{spotifyOnly, "", ids.SpotifyTrack},
-		{appleAny, "", ids.AppleSong},
+		{spotifyOnly, ids.SpotifyAlbum, "", ""},
+		{appleAny, ids.AppleAlbum, "", ids.AppleStorefront},
+		{mbOnly, ids.ReleaseMBID, "", ""},
+		{spotifyOnly, "", ids.SpotifyTrack, ""},
+		{appleAny, "", ids.AppleSong, ids.AppleStorefront},
 	} {
 		if step.album == "" && step.track == "" {
 			continue
 		}
-		if f := try(step.names, step.album, step.track); f.URL != "" {
+		if f := try(step.names, step.album, step.track, step.sf); f.URL != "" {
 			return f, true
 		}
 		if ctx.Err() != nil {
@@ -123,13 +139,13 @@ func (r *Remote) find(ctx context.Context, ids RemoteIDs) (Found, bool) {
 	return Found{}, final
 }
 
-// answered reports whether err is a usable answer; a provider that is down or
-// rate limited clears final.
+// answered reports whether err is a usable answer; a provider that is down,
+// rate limited or not configured yet clears final, so keys saved later count.
 func answered(err error, final *bool) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, providers.ErrNotFound), errors.Is(err, providers.ErrUnsupported), errors.Is(err, providers.ErrNotConfigured):
+	case errors.Is(err, providers.ErrNotFound), errors.Is(err, providers.ErrUnsupported):
 		return false
 	default:
 		*final = false
