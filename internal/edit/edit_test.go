@@ -751,8 +751,11 @@ func TestEditScrobbleToNewTrackAndAlbumUndoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.count(`SELECT COUNT(*) FROM artist`) != 3 {
-		t.Fatal("existing artist should be reused and one created")
+	// Existing reused, Brand New created; Old Artist and Old Title lost their
+	// only scrobble and went.
+	if e.count(`SELECT COUNT(*) FROM artist`) != 2 || e.count(`SELECT COUNT(*) FROM artist WHERE name='Old Artist'`) != 0 ||
+		e.count(`SELECT COUNT(*) FROM recording WHERE id=?`, rec) != 0 {
+		t.Fatal("existing artist should be reused, one created, and the emptied track and artist removed")
 	}
 	if e.str(`SELECT r.title FROM scrobble s JOIN recording r ON r.id=s.recording_id WHERE s.id=?`, s) != "New Title" {
 		t.Fatal("scrobble not pointed at the new track")
@@ -789,14 +792,16 @@ func TestEditScrobbleNewTrackReusesExactMatch(t *testing.T) {
 	if _, err := e.ed.EditScrobble(ctx, "a", s, edit.ScrobbleEdit{NewRecording: &edit.NewRecording{Title: "song", Artists: []edit.CreditIn{{ArtistID: a}, {Name: "B"}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if e.str(`SELECT recording_id FROM scrobble WHERE id=?`, s) != fmt.Sprint(rec) || e.count(`SELECT COUNT(*) FROM recording`) != 2 {
+	// Reused; Other lost its only scrobble and went.
+	if e.str(`SELECT recording_id FROM scrobble WHERE id=?`, s) != fmt.Sprint(rec) || e.count(`SELECT COUNT(*) FROM recording`) != 1 {
 		t.Fatal("exact match should be reused, not duplicated")
 	}
 	// Different artist order is a different track.
 	if _, err := e.ed.EditScrobble(ctx, "a", s, edit.ScrobbleEdit{NewRecording: &edit.NewRecording{Title: "Song", Artists: []edit.CreditIn{{ArtistID: b}, {ArtistID: a}}}}); err != nil {
 		t.Fatal(err)
 	}
-	if e.count(`SELECT COUNT(*) FROM recording`) != 3 {
+	// A new track; the one it left went.
+	if e.count(`SELECT COUNT(*) FROM recording`) != 1 || e.str(`SELECT recording_id FROM scrobble WHERE id=?`, s) == fmt.Sprint(rec) {
 		t.Fatal("different artist order should create a track")
 	}
 }

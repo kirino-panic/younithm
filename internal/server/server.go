@@ -202,6 +202,11 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 			}
 		},
 		Backup: func(tag string) (string, error) { return db.Backup(pools, tag) },
+		AfterUndo: func(ctx context.Context) {
+			if _, err := (&edit.Editor{DB: pools.Write}).PruneEmpty(ctx, "import undo"); err != nil {
+				log.Printf("imports: removing empty entries after undo: %v", err)
+			}
+		},
 	})
 	if err := imp.Start(o.bg); err != nil {
 		log.Printf("imports: starting job runner: %v", err)
@@ -326,6 +331,9 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 	}
 	onRefresh.Store(&refresh)
 	go enr.Run(o.bg) // providers without credentials are skipped per call
+	// Empty tracks, albums and artists other writers leave (re-matching, a
+	// re-scan) are removed at start and hourly; edits remove their own.
+	go (&edit.Editor{DB: pools.Write}).RunPruner(o.bg, time.Hour)
 	// Covers and artist photos: downloaded from the linked providers into
 	// <config>/artwork and served at /api/v1/art/{kind}/{id}. Not rate limited
 	// or gated: a page loads many at once.

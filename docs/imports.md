@@ -81,6 +81,6 @@ Under `/api/v1/admin`, admin session required. Writes need the CSRF header; conf
 | `POST /imports/{id}/retry` | Re-run a failed job |
 | `POST /imports/{id}/cancel` | Cancel an unfinished job |
 | `DELETE /imports/{id}` | Remove a finished job's record; its scrobbles stay |
-| `POST /imports/{id}/undo` | Remove every scrobble a finished import added, then the job, so the file can be imported again. Backs up the database first; needs step-up |
+| `POST /imports/{id}/undo` | Remove every scrobble a finished import added, then the job, so the file can be imported again. Backs up the database first; needs step-up. Tracks, albums and artists only those scrobbles used are removed after |
 
 Errors are `{"error": code, "message": text}`, for example `unknown_format` (422), `too_large` (413), `invalid_state` (409), `step_up_required` (403).

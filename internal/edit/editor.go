@@ -74,6 +74,11 @@ func (e *Editor) run(ctx context.Context, actor string, plan func(tx *sql.Tx) (*
 	if len(d.changes) == 0 {
 		return nil, ErrNoChange
 	}
+	// Entities in use before the edit that it may leave empty (prune.go).
+	inUse, err := inUseOf(ctx, tx, touched(d.changes))
+	if err != nil {
+		return nil, err
+	}
 	for i, c := range d.changes {
 		done, err := apply(ctx, tx, c)
 		if err != nil {
@@ -81,6 +86,12 @@ func (e *Editor) run(ctx context.Context, actor string, plan func(tx *sql.Tx) (*
 		}
 		d.changes[i] = done
 	}
+	// What the edit left empty goes with it, in the same log entry (prune.go).
+	pruned, err := prune(ctx, tx, inUse)
+	if err != nil {
+		return nil, err
+	}
+	d.changes = append(d.changes, pruned...)
 	id, err := e.log(ctx, tx, actor, d, 0)
 	if err != nil {
 		return nil, err

@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"younithm/internal/db"
+	"younithm/internal/edit"
 	"younithm/internal/ingest"
 )
 
@@ -1074,5 +1075,41 @@ func TestUndoRemovesOnlyThatImportsListens(t *testing.T) {
 	}
 	if code, _ := e.post(fmt.Sprintf("/admin/imports/%d/undo", keep.ID)); code == 200 {
 		t.Fatalf("undo without step-up: %d", code)
+	}
+}
+
+// Undoing an import removes the tracks, albums and artists only its listens
+// used; those another import's listens use stay.
+func TestUndoRemovesWhatOnlyThatImportUsed(t *testing.T) {
+	var ed *edit.Editor
+	e := newEnv(t, Options{AfterUndo: func(ctx context.Context) {
+		if _, err := ed.PruneEmpty(ctx, "import undo"); err != nil {
+			t.Errorf("prune: %v", err)
+		}
+	}})
+	ed = &edit.Editor{DB: e.pools.Write}
+	_, keep := e.previewAndApply("lastfm.json", fixture(t, "lastfm.json"), "")
+	kept := e.count(`SELECT COUNT(DISTINCT recording_id) FROM scrobble WHERE import_job_id=?`, keep.ID)
+	_, done := e.previewAndApply("listenbrainz.jsonl", fixture(t, "listenbrainz.jsonl"), "")
+	if e.count(`SELECT COUNT(*) FROM recording`) <= kept {
+		t.Fatal("setup: the second import made no tracks of its own")
+	}
+
+	if _, err := e.m.Undo(e.ctx, done.ID); err != nil {
+		t.Fatal(err)
+	}
+	for q, what := range map[string]string{
+		`SELECT COUNT(*) FROM recording r WHERE NOT EXISTS (SELECT 1 FROM scrobble s WHERE s.recording_id = r.id)`: "tracks",
+		`SELECT COUNT(*) FROM release r WHERE NOT EXISTS (SELECT 1 FROM recording_release x WHERE x.release_id = r.id)
+		   AND NOT EXISTS (SELECT 1 FROM scrobble s WHERE s.release_id = r.id)`: "albums",
+		`SELECT COUNT(*) FROM artist a WHERE NOT EXISTS (SELECT 1 FROM recording_artist x WHERE x.artist_id = a.id)
+		   AND NOT EXISTS (SELECT 1 FROM release_artist x WHERE x.artist_id = a.id)`: "artists",
+	} {
+		if n := e.count(q); n != 0 {
+			t.Fatalf("%d empty %s left after undo", n, what)
+		}
+	}
+	if got := e.count(`SELECT COUNT(*) FROM recording`); got != kept {
+		t.Fatalf("tracks %d, want the other import's %d", got, kept)
 	}
 }

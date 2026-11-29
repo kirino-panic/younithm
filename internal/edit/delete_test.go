@@ -100,11 +100,13 @@ func TestDeleteArtistTakesScrobblesOfEveryTrack(t *testing.T) {
 	if e.count(`SELECT COUNT(*) FROM recording WHERE id=?`, solo) != 0 {
 		t.Fatal("solo track should go")
 	}
-	if e.count(`SELECT COUNT(*) FROM recording_artist WHERE recording_id=?`, collab) != 1 {
-		t.Fatal("collab track should keep only the other artist")
+	// The collab track lost its only scrobble, so it is empty and goes too.
+	if e.count(`SELECT COUNT(*) FROM recording WHERE id=?`, collab) != 0 {
+		t.Fatal("collab track left without scrobbles should go")
 	}
-	if e.count(`SELECT COUNT(*) FROM release WHERE id=?`, soloAlb) != 0 || e.count(`SELECT COUNT(*) FROM release WHERE id=?`, comp) != 1 {
-		t.Fatal("solo album should go, compilation stay")
+	// The compilation held only the collab track, so it is empty and goes too.
+	if e.count(`SELECT COUNT(*) FROM release WHERE id=?`, soloAlb) != 0 || e.count(`SELECT COUNT(*) FROM release WHERE id=?`, comp) != 0 {
+		t.Fatal("solo album and the emptied compilation should go")
 	}
 	if e.count(`SELECT COUNT(*) FROM artist WHERE id=?`, a)+e.count(`SELECT COUNT(*) FROM alias WHERE kind='artist'`) != 0 {
 		t.Fatal("artist and alias should be gone")

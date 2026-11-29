@@ -124,8 +124,8 @@ func TestADeadAppleIDMergesIntoTheSongAlreadyHeld(t *testing.T) {
 	}
 }
 
-// An artist only the merged-away copy credited goes with it; one a catalogue
-// vouched for stays.
+// An artist only the merged-away copy credited goes with it, verified or not:
+// it credits nothing any more.
 func TestAMergeDropsTheArtistsItLeavesUncredited(t *testing.T) {
 	e := newIDEnv(t)
 	ed := &edit.Editor{DB: e.db}
@@ -154,7 +154,7 @@ func TestAMergeDropsTheArtistsItLeavesUncredited(t *testing.T) {
 	if e.n(t, `SELECT COUNT(*) FROM artist WHERE name='Anamanaguchi & Pochi'`) != 0 {
 		t.Fatal("the merged copy's artist was left crediting nothing")
 	}
-	if e.n(t, `SELECT COUNT(*) FROM artist WHERE name='Vouched'`) != 1 {
-		t.Fatal("a verified artist was deleted")
+	if e.n(t, `SELECT COUNT(*) FROM artist WHERE name='Vouched'`) != 0 {
+		t.Fatal("an emptied verified artist was kept")
 	}
 }

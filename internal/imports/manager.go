@@ -26,6 +26,9 @@ type Options struct {
 	OnDone func()
 	// Backup snapshots the database before an import is undone; nil skips it.
 	Backup func(tag string) (string, error)
+	// AfterUndo runs once an undone import's listens are gone, to remove the
+	// tracks, albums and artists only they used.
+	AfterUndo func(ctx context.Context)
 }
 
 // Manager owns the job store, the single background worker and cancellation.
@@ -311,9 +314,9 @@ func (m *Manager) Cancel(ctx context.Context, id int64) error {
 }
 
 // Undo removes every listen a finished import added, then the job itself, so
-// the file can be imported again. The database is backed up first. Recordings
-// and releases the import created stay: a re-import finds them again, with
-// any links and fixes made since.
+// the file can be imported again. The database is backed up first. Tracks,
+// albums and artists left with nothing are removed after (AfterUndo); ones
+// other listens still use stay, with any links and fixes made since.
 func (m *Manager) Undo(ctx context.Context, id int64) (int64, error) {
 	j, err := m.store.getW(ctx, id)
 	if err != nil {
@@ -332,6 +335,9 @@ func (m *Manager) Undo(ctx context.Context, id int64) (int64, error) {
 		return 0, err
 	}
 	m.dropFile(j)
+	if m.opt.AfterUndo != nil {
+		m.opt.AfterUndo(ctx)
+	}
 	return n, nil
 }
 

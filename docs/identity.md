@@ -49,6 +49,14 @@ Enrichment (see [providers.md](providers.md)) only adds ids, names, artwork and 
 - **Duplicates with proof are merged.** Two recordings are merged through the editor (undoable, actor `matching`, the older one kept) when ids prove them one song: their catalogue answers share an ISRC and their lengths agree, or the tracklist of an album both are on (one the listen named or a person linked) names them as one track and their own lengths, where known, are within 3 seconds. Recordings holding different MusicBrainz recordings are never merged this way. A merge a person undoes is not made again; the pair stays flagged.
 - **Hand edits win.** A recording with an entry in the edit log keeps its artists and albums.
 
+## Empty entries
+
+Nothing is kept as an empty shell. A track no scrobble plays, an album with no tracks and no plays, and an artist credited on nothing (and named by no split rule) are deleted, with their aliases and links:
+
+- **Edits** (merges, scrobble edits, deletes, credit and album changes, the matcher's merges) remove what they empty in the same edit-log entry, so undo brings it back. An edit leaves alone what was already empty before it.
+- **Undoing an import** removes what only its listens used.
+- **A sweep** at start and every hour removes whatever else is left (actor `cleanup`, one undoable entry per sweep).
+
 ## Stats
 
 A play counts for every credited artist on its recording. Total play counts stay one per scrobble.

@@ -29,6 +29,12 @@ func TestNoAlbum(t *testing.T) {
 	if rel != nil {
 		t.Fatalf("scrobble kept album %v", rel)
 	}
+	// The album lost its only track and play, so it went.
+	var albumLeft int
+	e.db.QueryRow(`SELECT COUNT(*) FROM release WHERE id=?`, alb).Scan(&albumLeft)
+	if albumLeft != 0 {
+		t.Fatal("emptied album kept")
+	}
 
 	// A new listen naming the album gets none, and makes no album.
 	var albums int
@@ -58,7 +64,8 @@ func TestNoAlbum(t *testing.T) {
 	if _, err := e.ed.SetNoAlbum(ctx, "a", rec, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.ed.AddToRelease(ctx, "a", rec, alb, 1, nil); err != nil {
+	fresh := e.release("Fresh", "2021")
+	if _, err := e.ed.AddToRelease(ctx, "a", rec, fresh, 1, nil); err != nil {
 		t.Fatal(err)
 	}
 	var flag int
