@@ -1083,6 +1083,12 @@ WHERE entity_type='recording' AND status='candidate'`).Scan(&cand); err != nil {
 		return nil, err
 	}
 	out["review_pending"] = cand
+	var pairs int64 // tracks flagged as maybe one song, for a person
+	if err := m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM merge_candidate c
+JOIN recording a ON a.id = c.entity_id JOIN recording b ON b.id = c.other_id WHERE c.kind = 'recording'`).Scan(&pairs); err != nil {
+		return nil, err
+	}
+	out["pairs_pending"] = pairs
 	return out, nil
 }
 

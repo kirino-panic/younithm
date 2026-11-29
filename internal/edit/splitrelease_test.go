@@ -95,3 +95,18 @@ func TestSplitOffReleasePrimaryAndRefusals(t *testing.T) {
 		t.Fatal("split from an album the track is not on")
 	}
 }
+
+// An album with none of the track's plays is not split off: the new track
+// would be empty and deleted with the ids it took.
+func TestSplitOffReleaseRefusesAnAlbumWithoutPlays(t *testing.T) {
+	e := newEnv(t)
+	a := e.artist("A")
+	rec := e.recording("Song", a)
+	played, other := e.release("Played", "2020"), e.release("Other", "2021")
+	e.onRelease(rec, played, 1)
+	e.onRelease(rec, other, 0)
+	e.scrobble("2024-01-01T10:00:00Z", "A", "Song", "Played", rec, played)
+	if _, err := e.ed.SplitOffRelease(ctx, "a", rec, other, nil); err == nil {
+		t.Fatal("split off an album with no plays")
+	}
+}

@@ -153,6 +153,8 @@ export interface ScrobbleEditBody {
   new_release?: string;
 }
 export interface EditResult { edit_id: number; summary: string; changes: number }
+export interface PairSide { id: number; title: string; artists: string; albums: string[]; duration_ms?: number; plays: number; image?: string }
+export interface MergePair { id: number; reason: string; a: PairSide; b: PairSide }
 
 export interface ReviewItem {
   recording_id: number; title: string; artist: string; album: string | null; duration_ms: number | null;
@@ -226,6 +228,8 @@ export const endpoints = {
       `/api/v1/scrobbles?limit=50${q ? `&q=${encodeURIComponent(q)}` : ""}${cursor ? `&cursor=${cursor}` : ""}`),
 
   review: (after?: number) => api.get<{ items: ReviewItem[]; next_after_id: number | null }>(`/api/v1/admin/review?limit=100${after ? `&after_id=${after}` : ""}`),
+  mergePairs: (after?: number) => api.get<{ items: MergePair[]; next_after_id: number | null }>(`/api/v1/admin/merge-pairs${after ? `?after_id=${after}` : ""}`),
+  keepApart: (kind: string, id: number, other: number) => api.post<EditResult>(`/api/v1/admin/entities/${kind}/${id}/keep-apart`, { other_id: other }),
   manualLink: (recordingId: number, url: string) => api.post(`/api/v1/admin/review/recordings/${recordingId}/link`, { url }),
   confirmLink: (id: number) => api.post(`/api/v1/admin/review/links/${id}/confirm`),
   rejectLink: (id: number) => api.post(`/api/v1/admin/review/links/${id}/reject`),

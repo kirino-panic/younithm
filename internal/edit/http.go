@@ -113,6 +113,8 @@ func Mount(r chi.Router, pools *db.Pools, hooks ...Hooks) {
 		r.Post(p+"/entities/{kind}/{id}/merge", h.merge)
 		r.Post(p+"/artists/{id}/split", h.split)
 		r.Post(p+"/recordings/{id}/split-release", h.splitRelease)
+		r.Get(p+"/merge-pairs", h.mergePairs)
+		r.Post(p+"/entities/{kind}/{id}/keep-apart", h.keepApart)
 		r.Delete(p+"/entities/{kind}/{id}", h.deleteEntity)
 	})
 }
@@ -736,4 +738,35 @@ func (h *handlers) mergeCandidates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"items": c})
+}
+
+// mergePairs lists flagged track pairs for review, after candidate id after_id.
+func (h *handlers) mergePairs(w http.ResponseWriter, r *http.Request) {
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after_id"), 10, 64)
+	const limit = 50
+	items, err := ReviewPairs(r.Context(), h.read, after, limit)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var next any
+	if len(items) == limit {
+		next = items[len(items)-1].ID
+	}
+	writeJSON(w, 200, map[string]any{"items": items, "next_after_id": next})
+}
+
+func (h *handlers) keepApart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		OtherID int64 `json:"other_id"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	res, err := h.ed.KeepApart(r.Context(), actor(r), chi.URLParam(r, "kind"), id, in.OtherID)
+	done(w, res, err)
 }

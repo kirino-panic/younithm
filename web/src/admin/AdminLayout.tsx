@@ -10,7 +10,7 @@ export function AdminLayout({ closeTo }: { closeTo: string }) {
   const { signOut } = useSession();
   const queue = useData(() => endpoints.enrichment(), []);
   useEffect(() => { const t = window.setInterval(queue.reload, 3000); return () => window.clearInterval(t); }, [queue.reload]);
-  const pending = queue.data?.review_pending || 0;
+  const pending = (queue.data?.review_pending || 0) + (queue.data?.pairs_pending || 0);
   const navigate = useNavigate();
   const close = useCallback(() => navigate(closeTo), [navigate, closeTo]);
   // Escape closes a sheet or dialog opened inside first.

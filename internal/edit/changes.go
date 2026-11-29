@@ -57,6 +57,8 @@ var tables = map[string]tableSpec{
 		"match_method", "confidence", "status", "pinned", "created_at"}},
 	"link_rejection": {[]string{"entity_type", "entity_id", "provider", "provider_id"},
 		[]string{"entity_type", "entity_id", "provider", "provider_id", "created_at"}},
+	"merge_candidate": {[]string{"id"}, []string{"id", "kind", "entity_id", "other_id", "reason", "created_at"}},
+	"merge_rejection": {[]string{"kind", "entity_id", "other_id"}, []string{"kind", "entity_id", "other_id", "created_at"}},
 }
 
 // Querier is satisfied by *sql.DB and *sql.Tx.

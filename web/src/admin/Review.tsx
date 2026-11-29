@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { ApiError, endpoints, type ReviewItem } from "../api";
+import { ApiError, endpoints, type MergePair, type PairSide, type ReviewItem } from "../api";
 import { fmtDuration, fmtNum } from "../format";
-import { ActionRow, Badge, Group, useToast } from "../ui";
+import { ActionRow, Badge, Cover, Group, useToast } from "../ui";
 import { AdminHead, useQueue } from "./AdminLayout";
 
 const PROVIDER: Record<string, string> = { musicbrainz: "MusicBrainz", spotify: "Spotify", apple: "Apple Music" };
@@ -20,16 +20,50 @@ export function Review() {
   const { queue, reloadQueue } = useQueue();
   const [items, setItems] = useState<ReviewItem[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
+  const [pairs, setPairs] = useState<MergePair[] | null>(null);
+  const [pairsNext, setPairsNext] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const r = await endpoints.review().catch(() => null);
     if (r) { setItems(r.items); setNext(r.next_after_id); }
+    const p = await endpoints.mergePairs().catch(() => null);
+    if (p) { setPairs(p.items); setPairsNext(p.next_after_id); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
   // New guesses arrive while matching runs; pick them up when the count moves.
   const pending = queue.review_pending || 0;
+  const pairsPending = queue.pairs_pending || 0;
   useEffect(() => { if (items && pending > items.length && !next) load(); }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pairs && pairsPending > pairs.length && !pairsNext) load(); }, [pairsPending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const morePairs = async () => {
+    if (!pairsNext) return;
+    const r = await endpoints.mergePairs(pairsNext);
+    setPairs((cur) => [...(cur || []), ...r.items]);
+    setPairsNext(r.next_after_id);
+  };
+
+  // Merge or keep apart, with an undo that brings the pair back.
+  const decide = useCallback(async (p: MergePair, merge: boolean) => {
+    try {
+      const res = merge
+        ? await endpoints.merge("recording", Math.max(p.a.id, p.b.id), Math.min(p.a.id, p.b.id))
+        : await endpoints.keepApart("recording", p.a.id, p.b.id);
+      setPairs((cur) => cur?.filter((x) => x.id !== p.id) || null);
+      reloadQueue();
+      toast({
+        text: merge ? "Merged" : "Kept apart",
+        action: {
+          label: "Undo",
+          run: () => endpoints.undo(res.edit_id).then(() => { load(); reloadQueue(); })
+            .catch((e) => toast({ text: e instanceof ApiError ? e.message : "Couldn't undo." })),
+        },
+      });
+    } catch (e) {
+      toast({ text: e instanceof ApiError ? e.message : "That didn't work. Try again." });
+    }
+  }, [toast, reloadQueue, load]);
 
   const more = async () => {
     if (!next) return;
@@ -52,16 +86,47 @@ export function Review() {
 
   return (
     <>
-      <AdminHead title="Review">{!!pending && <span className="muted num">{fmtNum(pending)}</span>}</AdminHead>
-      {items === null ? null : !items.length ? (
+      <AdminHead title="Review">{!!(pending + pairsPending) && <span className="muted num">{fmtNum(pending + pairsPending)}</span>}</AdminHead>
+      {items === null || pairs === null ? null : !items.length && !pairs.length ? (
         <Group><div className="row-setting muted">All caught up.</div></Group>
       ) : (
         <div className="groups">
+          {pairs.map((p) => <PairCard key={p.id} pair={p} decide={decide} />)}
+          {pairsNext && <button className="btn" style={{ justifySelf: "center" }} onClick={morePairs}>Show more</button>}
           {items.map((item) => <ReviewCard key={item.recording_id} item={item} act={act} />)}
           {next && <button className="btn" style={{ justifySelf: "center" }} onClick={more}>Show more</button>}
         </div>
       )}
     </>
+  );
+}
+
+// Two tracks that may be one song: each with its albums, length and plays.
+function PairCard({ pair, decide }: { pair: MergePair; decide: (p: MergePair, merge: boolean) => Promise<void> }) {
+  return (
+    <Group title={<>Same track? <span className="faint" style={{ fontWeight: 400 }}>{pair.a.title}</span></>} tip={pair.a.title}>
+      <PairRow side={pair.a} />
+      <PairRow side={pair.b} />
+      <ActionRow onClick={() => decide(pair, true)}>Merge</ActionRow>
+      <ActionRow onClick={() => decide(pair, false)}>Keep apart</ActionRow>
+    </Group>
+  );
+}
+
+function PairRow({ side }: { side: PairSide }) {
+  const head = [side.duration_ms ? fmtDuration(side.duration_ms) : "", `${fmtNum(side.plays)} ${side.plays === 1 ? "play" : "plays"}`].filter(Boolean).join(" · ");
+  return (
+    <div className="row-setting" style={{ alignItems: "flex-start", paddingTop: 10, paddingBottom: 10, gap: 12 }}>
+      <Cover name={side.title} src={side.image} size={40} />
+      <span className="list-main" style={{ gap: 3 }}>
+        <span className="list-title">{side.title}<span className="faint num" style={{ fontWeight: 400 }}> {head}</span></span>
+        <span className="list-sub truncate" title={side.artists}>{side.artists}</span>
+        <span className="list-sub" style={{ display: "grid", gap: 1 }}>
+          {!side.albums.length ? <span className="faint">No album</span> : side.albums.slice(0, 3).map((a, i) => <span key={i} className="truncate" title={a}>{a}</span>)}
+          {side.albums.length > 3 && <span className="faint">+{side.albums.length - 3} more</span>}
+        </span>
+      </span>
+    </div>
   );
 }
 

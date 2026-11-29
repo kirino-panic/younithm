@@ -264,10 +264,10 @@ func handEdited(ctx context.Context, tx *sql.Tx, recID int64) (bool, error) {
 	// An album's artists applied to its tracks is logged on the album; the
 	// tracks it changed are in its rows.
 	err := tx.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM edit_log WHERE (entity_type='recording' AND entity_id=?1 AND scope NOT IN ('link','alias'))
+SELECT COUNT(*) FROM edit_log WHERE actor NOT IN ('matching','cleanup') AND ((entity_type='recording' AND entity_id=?1 AND scope NOT IN ('link','alias'))
    OR (entity_type='release' AND scope='credits' AND EXISTS (
         SELECT 1 FROM json_each(after_json) j
-        WHERE json_extract(j.value, '$.t')='recording_artist' AND json_extract(j.value, '$.k.recording_id')=?1))`, recID).Scan(&n)
+        WHERE json_extract(j.value, '$.t')='recording_artist' AND json_extract(j.value, '$.k.recording_id')=?1)))`, recID).Scan(&n)
 	return n > 0, err
 }
 

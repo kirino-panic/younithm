@@ -59,6 +59,11 @@ func (e *Editor) MergeWith(ctx context.Context, actor, kind string, from, into i
 		if err != nil {
 			return nil, err
 		}
+		flags, err := entityFlags(ctx, tx, kind, from)
+		if err != nil {
+			return nil, err
+		}
+		cs = append(cs, flags...)
 		cs = append(cs, Change{Table: kindTable[kind], Key: Row{"id": from}, Before: fromRow})
 		summary := fmt.Sprintf("Merge %s %d into %d", kind, from, into)
 		if opt.Once {

@@ -24,7 +24,11 @@ Splitting artist A ("Danny Brown & Underscores") into artists B and C replaces A
 
 ## Split a track by album
 
-Two versions that share a title, such as a Vocaloid original and its sung release on a sister album, can end up as one track when they're joined by name. "Split into its own track" on one of the track's albums gives that album's version a new track. The new track takes the album and every play from it, the catalogue ids whose cached answer lists that album, the ISRCs that only those answers carry, and the aliases that only its plays were submitted under, so later listens with those ids or that artist string find it. Its artists are the album's (or the track's, if the album has none). The original keeps everything else and, counting as edited by hand, isn't touched by matching. A track's only album, with no plays elsewhere, can't be split. Logged with the album scope, and undoable.
+Two versions that share a title, such as a Vocaloid original and its sung release on a sister album, can end up as one track when they're joined by name. "Split into its own track" on one of the track's albums gives that album's version a new track. The new track takes the album and every play from it, the catalogue ids whose cached answer lists that album, the ISRCs that only those answers carry, and the aliases that only its plays were submitted under, so later listens with those ids or that artist string find it. Its artists are the album's (or the track's, if the album has none). The original keeps everything else and, counting as edited by hand, isn't touched by matching. A track's only album, with no plays elsewhere, can't be split, nor can an album none of its plays are on. Logged with the album scope, and undoable.
+
+## Same track?
+
+Review lists track pairs flagged as maybe one song: ids hint they are one, but not enough for matching to merge them. Each side shows its albums, length and plays. **Merge** folds the newer into the older. **Keep apart** drops the flag and records the pair in `merge_rejection`, so matching never flags or merges it again. Both are undoable. A merge drops every flag naming the track merged away.
 
 ## Delete
 
@@ -82,6 +86,8 @@ Under `/api/v1/admin`.
 | `POST /entities/{kind}/{id}/aliases/remove` | `{name}`; it stays removed |
 | `POST /releases/{id}/apply-artists` | The album's artists onto every track on it |
 | `POST /recordings/{id}/split-release` | `{release_id, artists?}`: that album's version becomes its own track |
+| `GET /merge-pairs` | Track pairs flagged as maybe one song, oldest first (`after_id`) |
+| `POST /entities/{kind}/{id}/keep-apart` | `{other_id}`: never flag or merge the pair again |
 | `POST /entities/{kind}/{id}/refresh` | Look a recording, or every recording on a release, up again; fills what's missing, like lengths. Not an edit |
 | `PUT /entities/{kind}/{id}/links` | Link a provider URL |
 | `DELETE /entities/{kind}/{id}/links/{provider}` | Remove a link |

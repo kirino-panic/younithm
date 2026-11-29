@@ -126,9 +126,9 @@ function Matching() {
       {([["queued", "Queued"], ["running", "Running"], ["done", "Done"], ["failed", "Failed"]] as const).map(([k, l]) => (
         <SettingRow key={k} label={l}><span className="muted num">{fmtNum(q[k] || 0)}</span></SettingRow>
       ))}
-      {!!q.review_pending && (
+      {!!((q.review_pending || 0) + (q.pairs_pending || 0)) && (
         <Link to="/admin/review" className="row-setting row-link">
-          <span>Needs review</span><span className="num" style={{ color: "var(--accent)" }}>{fmtNum(q.review_pending)}</span>
+          <span>Needs review</span><span className="num" style={{ color: "var(--accent)" }}>{fmtNum((q.review_pending || 0) + (q.pairs_pending || 0))}</span>
         </Link>
       )}
       {active > 0 && <div className="row-setting"><div className="progress" style={{ flex: 1 }}><i style={{ width: `${pct}%` }} /></div></div>}

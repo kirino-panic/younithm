@@ -114,6 +114,10 @@ func (e *Editor) SplitOffRelease(ctx context.Context, actor string, rec, rel int
 		if err != nil {
 			return nil, err
 		}
+		if len(plays) == 0 {
+			// An empty new track would be deleted with the ids it took.
+			return nil, invalid("no_plays", "no plays are on that album")
+		}
 		stamp := p.now.Format("2006-01-02T15:04:05.000Z")
 		moved := map[string]bool{}
 		for _, s := range plays {
