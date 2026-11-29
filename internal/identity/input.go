@@ -38,6 +38,10 @@ type Input struct {
 
 	Credits      []Credit
 	AlbumArtists []Credit
+	// CreditsExplicit: Credits came from additional_info.artist_credits, where
+	// every id sits beside its own name, so no positional id list is paired
+	// with them.
+	CreditsExplicit bool
 
 	RecordingMBID, ReleaseMBID, ReleaseGroupMBID string
 	SpotifyTrackID, SpotifyAlbumID               string
@@ -129,6 +133,7 @@ func Parse(raw json.RawMessage, base Input) Input {
 	}
 
 	names := strList(ai, "artist_names")
+	explicit, hasExplicit := creditList(ai, "artist_credits")
 	var mapped []Credit
 	var m = p.TM.Mapping
 	if m != nil {
@@ -137,6 +142,8 @@ func Parse(raw json.RawMessage, base Input) Input {
 		}
 	}
 	switch {
+	case hasExplicit:
+		in.Credits, in.CreditsExplicit = explicit, true
 	case len(names) > 0:
 		in.Credits = make([]Credit, len(names))
 		for i, n := range names {
@@ -149,7 +156,7 @@ func Parse(raw json.RawMessage, base Input) Input {
 		}
 	}
 	// IDs pair with credits by position only when the lists have equal length.
-	if len(names) > 0 {
+	if len(names) > 0 && !hasExplicit {
 		pair := func(ids []string, set func(*Credit, string)) {
 			if len(ids) == len(in.Credits) {
 				for i, id := range ids {
@@ -175,7 +182,9 @@ func Parse(raw json.RawMessage, base Input) Input {
 		}
 		if same {
 			for i := range mapped {
-				in.Credits[i].JoinPhrase = mapped[i].JoinPhrase
+				if in.Credits[i].JoinPhrase == "" {
+					in.Credits[i].JoinPhrase = mapped[i].JoinPhrase
+				}
 			}
 		}
 	}
@@ -183,7 +192,9 @@ func Parse(raw json.RawMessage, base Input) Input {
 		in.Credits = []Credit{{Name: strings.TrimSpace(in.Artist)}}
 	}
 	// Album artists.
-	if an := strList(ai, "release_artist_names"); len(an) > 0 {
+	if ac, ok := creditList(ai, "release_artist_credits"); ok {
+		in.AlbumArtists = ac
+	} else if an := strList(ai, "release_artist_names"); len(an) > 0 {
 		in.AlbumArtists = make([]Credit, len(an))
 		for i, n := range an {
 			in.AlbumArtists[i].Name = n
@@ -249,6 +260,39 @@ func Parse(raw json.RawMessage, base Input) Input {
 		}
 	}
 	return in
+}
+
+// creditList reads an explicit credit list: an array of objects, each with a
+// "name" and optionally "join_phrase", "mbid", "spotify_id" and "apple_id".
+// Each id belongs to the name in its own object, so nothing pairs by position.
+// The whole list is ignored (ok=false) when it is missing, empty, or any entry
+// is not an object with a name, so a broken list falls back to the
+// ListenBrainz fields instead of dropping an artist.
+func creditList(ai map[string]any, key string) ([]Credit, bool) {
+	arr, ok := ai[key].([]any)
+	if !ok || len(arr) == 0 {
+		return nil, false
+	}
+	out := make([]Credit, 0, len(arr))
+	for _, v := range arr {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		name := str(m, "name")
+		if name == "" {
+			return nil, false
+		}
+		jp, _ := m["join_phrase"].(string) // spacing is meaningful: not trimmed
+		out = append(out, Credit{
+			Name:       name,
+			JoinPhrase: jp,
+			MBID:       str(m, "mbid"),
+			SpotifyID:  SpotifyID(str(m, "spotify_id")),
+			AppleID:    AppleID(str(m, "apple_id")),
+		})
+	}
+	return out, true
 }
 
 // SpotifyID extracts the bare id from an open.spotify.com URL or spotify: URI;
@@ -385,7 +429,7 @@ func FromBasics(raw json.RawMessage, b Basics) Input {
 		HintRecordingID: b.HintRecordingID, HintReleaseID: b.HintReleaseID,
 	}
 	in := Parse(raw, base)
-	if len(b.ArtistMBIDs) == len(in.Credits) {
+	if !in.CreditsExplicit && len(b.ArtistMBIDs) == len(in.Credits) {
 		for i, id := range b.ArtistMBIDs {
 			if in.Credits[i].MBID == "" {
 				in.Credits[i].MBID = id

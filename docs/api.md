@@ -24,7 +24,11 @@ Header `Authorization: Token <token>` (unless the admin turned the token off).
       "additional_info": {
         "recording_mbid": "", "release_mbid": "", "artist_mbids": [],
         "artist_names": [], "spotify_id": "", "isrc": "",
-        "duration_ms": 0, "submission_client": ""
+        "origin_url": "", "duration_ms": 0, "submission_client": "",
+        "artist_credits": [
+          {"name": "", "join_phrase": "", "mbid": "", "spotify_id": "", "apple_id": ""}
+        ],
+        "release_artist_credits": []
       }
     }
   }]
@@ -33,6 +37,7 @@ Header `Authorization: Token <token>` (unless the admin turned the token off).
 
 - `single` and `playing_now` take exactly one item; `import` takes up to 1000.
 - `playing_now` must not carry `listened_at`; the others need it (integer seconds, after 2002-09-30, at most 24 h in the future).
+- `artist_credits` and `release_artist_credits` are a Younithm extension, not a ListenBrainz field: one entry per artist, each holding that artist's own ids, so ids never pair by position. Only `name` is required in an entry. They take priority over `artist_names` and the positional id lists; send those too for other servers. See [APPLEMUSIC_FORMAT.md](../APPLEMUSIC_FORMAT.md) for an Apple Music scrobbler.
 - Body up to 10 MiB. The whole payload is kept in `scrobble.raw_payload`, and every id the resolver understands is used (see [identity.md](identity.md)).
 - Success: `200 {"status": "ok", "accepted": N, "duplicates": M}`. `401` for a missing or wrong token.
 

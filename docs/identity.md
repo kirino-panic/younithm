@@ -25,8 +25,8 @@ Editions are separate albums. The MusicBrainz release group is stored only to li
 
 No network calls; this runs at ingest and import.
 
-1. **Credits.** Take the client's artist list (`artist_names`), else MusicBrainz mapping credits, else the single artist string as one artist. A listen with no artist gets "Unknown Artist".
-2. **Artist ids** pair with credits by position only when both lists have the same length.
+1. **Credits.** Take the client's explicit credit list (`artist_credits`), else its artist list (`artist_names`), else MusicBrainz mapping credits, else the single artist string as one artist. A listen with no artist gets "Unknown Artist". Album artists work the same way: `release_artist_credits`, else `release_artist_names`.
+2. **Artist ids.** In `artist_credits` each id sits in the same entry as its name, so nothing is lined up. With `artist_names`, ids from the parallel lists pair by position only when both lists have the same length. An `artist_credits` list with any entry lacking a name is ignored as a whole, and the listen falls back to the ListenBrainz fields.
 3. **Split artists.** A credit whose normalised name an admin split into several artists (see [Editing](editing.md#split)) becomes those artists, in order, with the split's join phrases. Nothing is split by the shape of a name.
 4. **Each credit** is found by any of its ids. Ids that point at two different artists never merge them: both are kept and a candidate is recorded. With no id match, the **single-match rule** applies: link by normalised name only if exactly one artist has that name and none of its ids from the same provider conflict. That artist stays *unverified* until an id confirms it. Otherwise a new unverified artist is created.
 5. **Recording**: by its ids, then by alias, then by first artist and exact title; else created. Every listen with a title ends with a recording; a titled listen that maps to none is refused.
