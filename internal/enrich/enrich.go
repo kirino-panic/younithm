@@ -681,7 +681,7 @@ func (m *Manager) handle(ctx context.Context, j job) {
 // and the album split read it as the song the id stands for. An answer that
 // only stands in for the id (Apple's equivalents, see providers.StandInLookup)
 // counts only while an album the recording's plays named holds that answer's
-// album id. Until then it is cached under "<provider>.track.unproven", which
+// album id and no person rejected it for the recording. Until then it is cached under "<provider>.track.unproven", which
 // nothing else reads, and the id stays unresolved: another version's ISRC,
 // album, length and credits never reach the track.
 func (m *Manager) getTrack(ctx context.Context, p providers.Provider, id string, rec int64) (*providers.Track, error) {
@@ -717,6 +717,11 @@ func (m *Manager) getTrack(ctx context.Context, p providers.Provider, id string,
 	to := name
 	if standIn {
 		proven, err := m.namedAlbumHolds(ctx, rec, t)
+		if err == nil && proven {
+			var rejected bool // a person said it is not this track (equivalents.go)
+			rejected, err = m.rejectedAnswer(ctx, rec, t)
+			proven = !rejected
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1151,7 +1156,12 @@ func (m *Manager) Counts(ctx context.Context) (map[string]int64, error) {
 WHERE entity_type='recording' AND status='candidate'`).Scan(&cand); err != nil {
 		return nil, err
 	}
-	out["review_pending"] = cand
+	eq, err := m.pendingEquivalents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out["equivalents_pending"] = eq
+	out["review_pending"] = cand + eq
 	return out, nil
 }
 

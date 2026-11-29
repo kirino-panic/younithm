@@ -164,6 +164,16 @@ export interface ReviewItem {
   }[];
 }
 
+// A retired Apple id the export holds, and the song Apple says stands for it
+// now, which no album the plays named proves is the version played.
+export interface EquivalentItem {
+  recording_id: number; title: string; artist: string; duration_ms: number | null;
+  albums: { title: string; plays: number }[];
+  retired_ids: string[];
+  song: { id: string; title: string; artists?: string[]; album?: string; date?: string; duration_ms?: number; isrcs?: string[] };
+  held_by?: { recording_id: number; title: string };
+}
+
 export interface ImportJob {
   id: number; status: string; phase: string; filename: string; format: string;
   progress: { rows_seen: number; parsed: number; skipped: number; errors: number; new: number; duplicates: number; inserted: number };
@@ -230,6 +240,9 @@ export const endpoints = {
   confirmLink: (id: number) => api.post(`/api/v1/admin/review/links/${id}/confirm`),
   rejectLink: (id: number) => api.post(`/api/v1/admin/review/links/${id}/reject`),
   rematch: (id: number) => api.post(`/api/v1/admin/review/recordings/${id}/rematch`),
+  equivalents: () => api.get<{ items: EquivalentItem[] }>("/api/v1/admin/review/equivalents"),
+  acceptEquivalent: (recording_id: number, song_id: string) => api.post("/api/v1/admin/review/equivalents/accept", { recording_id, song_id }),
+  rejectEquivalent: (recording_id: number, song_id: string) => api.post("/api/v1/admin/review/equivalents/reject", { recording_id, song_id }),
   matching: () => api.get<{ high_precision: boolean }>("/api/v1/admin/matching"),
   setMatching: (high_precision: boolean) => api.put("/api/v1/admin/matching", { high_precision }),
   enrichment: () => api.get<Record<string, number>>("/api/v1/admin/enrichment"),

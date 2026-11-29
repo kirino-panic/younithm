@@ -34,6 +34,9 @@ func NewReview(read *sql.DB, m *Manager, snaps *snapshot.Store) *Review {
 //	POST /api/v1/admin/review/links/{id}/reject           drop it and never propose it again
 //	POST /api/v1/admin/review/recordings/{id}/rematch     queue the recording for matching now
 //	POST /api/v1/admin/review/recordings/{id}/link        {"url": "..."}: link by hand, replacing that provider's candidates
+//	GET  /api/v1/admin/review/equivalents                 retired Apple ids whose equivalent no album proves
+//	POST /api/v1/admin/review/equivalents/accept          {"recording_id", "song_id"}: link the song as the listen's own
+//	POST /api/v1/admin/review/equivalents/reject          {"recording_id", "song_id"}: never take it for that track
 //	POST /api/v1/admin/enrichment/requeue                 queue every recording again (after connecting a provider)
 //	GET  /api/v1/admin/enrichment                         queue counts
 //	GET  /api/v1/admin/matching                           {"high_precision": bool}
@@ -51,6 +54,9 @@ func (h *Review) MountAt(r chi.Router, p string, admin func(http.Handler) http.H
 		r.Post(p+"/review/links/{id}/reject", h.reject)
 		r.Post(p+"/review/recordings/{id}/rematch", h.rematch)
 		r.Post(p+"/review/recordings/{id}/link", h.manualLink)
+		r.Get(p+"/review/equivalents", h.equivalents)
+		r.Post(p+"/review/equivalents/accept", h.acceptEquivalent)
+		r.Post(p+"/review/equivalents/reject", h.rejectEquivalent)
 		r.Get(p+"/enrichment", h.status)
 		r.Get(p+"/matching", h.getSettings)
 		r.Put(p+"/matching", h.putSettings)

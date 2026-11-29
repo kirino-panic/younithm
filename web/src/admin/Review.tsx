@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { ApiError, endpoints, type ReviewItem } from "../api";
+import { ApiError, endpoints, type EquivalentItem, type ReviewItem } from "../api";
 import { fmtDuration, fmtNum } from "../format";
 import { ActionRow, Badge, Group, useToast } from "../ui";
 import { AdminHead, useQueue } from "./AdminLayout";
@@ -20,16 +20,19 @@ export function Review() {
   const { queue, reloadQueue } = useQueue();
   const [items, setItems] = useState<ReviewItem[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
+  const [equivalents, setEquivalents] = useState<EquivalentItem[] | null>(null);
 
   const load = useCallback(async () => {
-    const r = await endpoints.review().catch(() => null);
+    const [r, eq] = await Promise.all([endpoints.review().catch(() => null), endpoints.equivalents().catch(() => null)]);
     if (r) { setItems(r.items); setNext(r.next_after_id); }
+    if (eq) setEquivalents(eq.items);
   }, []);
   useEffect(() => { load(); }, [load]);
 
   // New guesses arrive while matching runs; pick them up when the count moves.
   const pending = queue.review_pending || 0;
-  useEffect(() => { if (items && pending > items.length && !next) load(); }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+  const guesses = pending - (queue.equivalents_pending || 0);
+  useEffect(() => { if (items && guesses > items.length && !next) load(); }, [guesses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const more = async () => {
     if (!next) return;
@@ -50,18 +53,69 @@ export function Review() {
     }
   }, [toast, reloadQueue]);
 
+  const decide = useCallback(async (e: EquivalentItem, fn: () => Promise<unknown>, msg: string) => {
+    try {
+      await fn();
+      setEquivalents((cur) => cur?.filter((i) => !(i.recording_id === e.recording_id && i.song.id === e.song.id)) || null);
+      toast({ text: msg });
+      reloadQueue();
+    } catch (err) {
+      toast({ text: err instanceof ApiError ? err.message : "That didn't work. Try again." });
+    }
+  }, [toast, reloadQueue]);
+
+  if (items === null || equivalents === null) return <AdminHead title="Review" />;
   return (
     <>
       <AdminHead title="Review">{!!pending && <span className="muted num">{fmtNum(pending)}</span>}</AdminHead>
-      {items === null ? null : !items.length ? (
+      {!items.length && !equivalents.length ? (
         <Group><div className="row-setting muted">All caught up.</div></Group>
       ) : (
         <div className="groups">
+          {equivalents.map((e) => <EquivalentCard key={`${e.recording_id}-${e.song.id}`} item={e} decide={decide} />)}
           {items.map((item) => <ReviewCard key={item.recording_id} item={item} act={act} />)}
           {next && <button className="btn" style={{ justifySelf: "center" }} onClick={more}>Show more</button>}
         </div>
       )}
     </>
+  );
+}
+
+type Decide = (e: EquivalentItem, fn: () => Promise<unknown>, msg: string) => Promise<void>;
+
+// An Apple id from an old export that Apple retired, and the song Apple says
+// replaced it. Nothing in the catalogue says whether that is the version that
+// was played, so the person decides.
+function EquivalentCard({ item, decide }: { item: EquivalentItem; decide: Decide }) {
+  const s = item.song;
+  const by = [item.artist, item.duration_ms ? fmtDuration(item.duration_ms) : ""].filter(Boolean).join(" · ");
+  const album = [s.album, s.date?.slice(0, 4)].filter(Boolean).join(" · ");
+  return (
+    <Group title={<>{item.title} <span className="faint" style={{ fontWeight: 400 }}>{by}</span></>} tip={[item.title, by].filter(Boolean).join(" · ")}>
+      <div className="row-setting" style={{ alignItems: "flex-start", paddingTop: 10, paddingBottom: 10 }}>
+        <span className="list-main" style={{ gap: 3 }}>
+          <span className="list-sub">Played on</span>
+          {item.albums.length ? item.albums.map((a) => (
+            <span key={a.title} className="list-title truncate" title={a.title}>{a.title} <span className="faint num" style={{ fontWeight: 400 }}>{fmtNum(a.plays)} {a.plays === 1 ? "play" : "plays"}</span></span>
+          )) : <span className="faint">No album named</span>}
+        </span>
+      </div>
+      <div className="row-setting" style={{ alignItems: "flex-start", paddingTop: 10, paddingBottom: 10 }}>
+        <span className="list-main" style={{ gap: 3 }}>
+          <span className="list-sub">Apple now has</span>
+          <span className="list-title">{s.title}<span className="faint num" style={{ fontWeight: 400 }}> {fmtDuration(s.duration_ms)}</span></span>
+          {s.artists?.length ? <span className="list-sub truncate" title={s.artists.join(", ")}>{s.artists.join(", ")}</span> : null}
+          {album && <span className="list-sub truncate" title={album}>{album}</span>}
+          <span style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
+            {s.isrcs?.slice(0, 2).map((i) => <Badge key={i}>{i}</Badge>)}
+            <a className="badge" href={providerURL("apple", s.id)} target="_blank" rel="noreferrer noopener">{s.id} <ExternalLink size={11} /></a>
+          </span>
+          {item.held_by && <span className="list-sub">“{item.held_by.title}” already has this song. Same song flags the two to merge.</span>}
+        </span>
+      </div>
+      <ActionRow onClick={() => decide(item, () => endpoints.acceptEquivalent(item.recording_id, s.id), "Linked")}>Same song</ActionRow>
+      <ActionRow onClick={() => decide(item, () => endpoints.rejectEquivalent(item.recording_id, s.id), "Kept apart")}>Different version</ActionRow>
+    </Group>
   );
 }
 
