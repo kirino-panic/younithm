@@ -198,13 +198,15 @@ FROM merge_candidate c WHERE c.kind='release' AND c.reason=?`, ReasonBarcodeVari
 }
 
 // recordingISRCs are a recording's ISRCs: its own ISRC links and those its
-// trusted catalogue answers list (?1 is the recording).
+// trusted catalogue answers list (?1 is the recording). A held id the
+// provider no longer knows counts by the answer it resolved to (getTrack
+// caches that under "<provider>.track"), such as Apple's reissued song.
 const recordingISRCs = `
   SELECT upper(l.provider_id) AS isrc FROM external_link l
   WHERE l.entity_type = 'recording' AND l.entity_id = ?1 AND l.provider = 'isrc' AND l.status IN ('confirmed', 'auto')
   UNION
   SELECT upper(i.value) FROM external_link l
-  JOIN provider_snapshot s ON s.provider = l.provider AND s.provider_id = l.provider_id AND s.kind = 'recording' AND s.status = 'ok'
+  JOIN provider_snapshot s ON s.provider IN (l.provider, l.provider || '.track') AND s.provider_id = l.provider_id AND s.kind = 'recording' AND s.status = 'ok'
   JOIN json_each(s.raw_json, '$.ISRCs') i
   WHERE l.entity_type = 'recording' AND l.entity_id = ?1 AND ` + trustedTrackLink
 
@@ -214,10 +216,10 @@ const recordingISRCs = `
 const maxLengthGap = 3000 // ms
 
 // recordingLengths are the lengths a recording's trusted catalogue answers
-// give (?1 is the recording).
+// give, resolved answers included (?1 is the recording).
 const recordingLengths = `
   SELECT json_extract(s.raw_json, '$.DurationMs') AS ms FROM external_link l
-  JOIN provider_snapshot s ON s.provider = l.provider AND s.provider_id = l.provider_id AND s.kind = 'recording' AND s.status = 'ok'
+  JOIN provider_snapshot s ON s.provider IN (l.provider, l.provider || '.track') AND s.provider_id = l.provider_id AND s.kind = 'recording' AND s.status = 'ok'
   WHERE l.entity_type = 'recording' AND l.entity_id = ?1 AND ` + trustedTrackLink + `
     AND COALESCE(json_extract(s.raw_json, '$.DurationMs'), 0) > 0`
 
@@ -303,14 +305,53 @@ WHERE kind = 'recording' AND (reason LIKE 'same % id' OR reason IN ('same ISRC',
 		if m.mergeUndone(ctx, identity.KindRecording, from, into) {
 			continue
 		}
+		credited := m.creditedIDs(ctx, from)
 		if err := m.o.Merge(ctx, identity.KindRecording, from, into); err != nil {
 			log.Printf("enrich: merging recording %d into %d: %v", from, into, err)
 			_, _ = m.db.ExecContext(ctx, `UPDATE merge_candidate SET reason = ? WHERE id = ?`, failed, p.id)
 			continue
 		}
+		m.dropUnused(ctx, credited)
 		_, _ = m.db.ExecContext(ctx, `DELETE FROM merge_candidate WHERE kind = 'recording' AND (id = ? OR entity_id = ? OR other_id = ?)`, p.id, from, from)
 		log.Printf("enrich: merged recording %d into %d (%s)", from, into, why)
 	}
+}
+
+// creditedIDs are the artists a recording credits.
+func (m *Manager) creditedIDs(ctx context.Context, rec int64) []int64 {
+	rows, err := m.db.QueryContext(ctx, `SELECT artist_id FROM recording_artist WHERE recording_id = ?`, rec)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// dropUnused deletes the artists a merge left crediting nothing, by the rules
+// of dropIfUnused (never one a catalogue vouched for).
+func (m *Manager) dropUnused(ctx context.Context, ids []int64) {
+	if len(ids) == 0 {
+		return
+	}
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return
+	}
+	defer tx.Rollback()
+	for _, id := range ids {
+		if err := dropIfUnused(ctx, tx, id); err != nil {
+			log.Printf("enrich: dropping artist %d: %v", id, err)
+			return
+		}
+	}
+	_ = tx.Commit()
 }
 
 func (m *Manager) sweepNow(ctx context.Context) {

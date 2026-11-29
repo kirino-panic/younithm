@@ -72,6 +72,8 @@ var (
 	_ providers.ISRCLookup  = (*Client)(nil)
 	_ providers.AlbumLookup = (*Client)(nil)
 
+	_ providers.TrackIDLookup = (*Client)(nil)
+
 	_ providers.ReleaseTracksLookup = (*Client)(nil)
 )
 
@@ -333,6 +335,26 @@ func (c *Client) GetTrackIn(ctx context.Context, storefront, id string) (*provid
 		return nil, err
 	}
 	if len(out.Data) == 0 {
+		return nil, providers.ErrNotFound
+	}
+	t := out.Data[0].toTrack()
+	return &t, nil
+}
+
+// LookupTrackID resolves a song id Apple no longer knows (a reissue moved the
+// song to a new id, as histories exported years ago often hold) through
+// Apple's equivalents filter, which answers with the song that stands for it
+// now. Only one id is asked per request, since the answer does not say which
+// requested id each song replaces, and only a single answer is taken.
+func (c *Client) LookupTrackID(ctx context.Context, id string) (*providers.Track, error) {
+	if !digits(id) {
+		return nil, providers.ErrNotFound
+	}
+	var out struct{ Data []resource }
+	if err := c.get(ctx, c.cat("/songs?filter[equivalents]="+id+"&"+songInclude), &out); err != nil {
+		return nil, err
+	}
+	if len(out.Data) != 1 || out.Data[0].ID == "" {
 		return nil, providers.ErrNotFound
 	}
 	t := out.Data[0].toTrack()

@@ -308,3 +308,32 @@ func TestStorefrontLookups(t *testing.T) {
 		t.Fatalf("bad storefront asked: %v", err)
 	}
 }
+
+// A dead song id resolves through Apple's equivalents filter to the song that
+// replaced it, with that song's own id and full credits. Anything but a single
+// answer is no answer.
+func TestLookupTrackIDFollowsEquivalents(t *testing.T) {
+	two := `{"id":"1002","attributes":{"name":"Great Song","artistName":"The Band"}}`
+	var body string
+	e := setup(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/catalog/us/songs" || r.URL.Query().Get("filter[equivalents]") != "999" ||
+			!strings.Contains(r.URL.RawQuery, "include=albums,artists") {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		w.Write([]byte(body))
+	})
+	body = `{"data":[` + songJSON + `]}`
+	tr, err := e.c.LookupTrackID(context.Background(), "999")
+	if err != nil || tr.ProviderID != "1001" || len(tr.Artists) != 1 || tr.Artists[0].ProviderID != "3003" || tr.ISRCs[0] != "USABC0100001" {
+		t.Fatalf("got %+v, %v", tr, err)
+	}
+	for _, b := range []string{`{"data":[]}`, `{"data":[` + songJSON + `,` + two + `]}`} {
+		body = b
+		if _, err := e.c.LookupTrackID(context.Background(), "999"); !errors.Is(err, providers.ErrNotFound) {
+			t.Fatalf("body %s: err = %v, want not found", b, err)
+		}
+	}
+	if _, err := e.c.LookupTrackID(context.Background(), "abc"); !errors.Is(err, providers.ErrNotFound) {
+		t.Fatalf("non-numeric id: %v", err)
+	}
+}
