@@ -323,7 +323,9 @@ func (m *Manager) sweepNow(ctx context.Context) {
 
 // Sweep queues every recording that has no job yet, most-played first, and
 // revives jobs that finished without any provider link once the retry window
-// has passed. Recordings that already carry links are queued too: catalog ids
+// has passed, or whose track has since gained an unmatched album or a submitted
+// id. Recordings
+// that already carry links are queued too: catalog ids
 // we only stored (a Spotify or Apple id with no ISRC) still need their lookup,
 // and every recording gets its artists, album and name variants filled in.
 // It returns how many jobs were created or revived.
@@ -349,7 +351,24 @@ WHERE status IN ('done','failed') AND updated_at < ?2 AND EXISTS (
 		return n, err
 	}
 	n2, _ := res.RowsAffected()
-	return n + n2, nil
+	// A finished track runs once more when, since, it has landed on an album
+	// nothing has matched yet (an import added another edition) or a listen
+	// named a catalogue id it had not been looked up by.
+	res, err = m.db.ExecContext(ctx, `
+UPDATE enrichment_job SET status='queued', attempts=0, next_attempt_at=?1, updated_at=?1,
+  priority=(SELECT COUNT(*) FROM scrobble s WHERE s.recording_id=enrichment_job.recording_id)
+WHERE status IN ('done','failed') AND (EXISTS (
+  SELECT 1 FROM recording_release rr JOIN release rel ON rel.id=rr.release_id
+  WHERE rr.recording_id=enrichment_job.recording_id AND rel.created_at > enrichment_job.updated_at
+    AND NOT EXISTS (SELECT 1 FROM external_link l WHERE l.entity_type='release' AND l.entity_id=rel.id))
+OR EXISTS (
+  SELECT 1 FROM external_link l WHERE l.entity_type='recording' AND l.entity_id=enrichment_job.recording_id
+    AND l.match_method IN ('submitted_id','submitted_mbid') AND l.created_at > enrichment_job.updated_at))`, ns)
+	if err != nil {
+		return n + n2, err
+	}
+	n3, _ := res.RowsAffected()
+	return n + n2 + n3, nil
 }
 
 // RequeueAll queues every recording again, for example after a provider was

@@ -293,3 +293,48 @@ func TestSweepNowJoinsRunningQueue(t *testing.T) {
 		t.Fatalf("processed %d, job for new recording: %d", n, queued)
 	}
 }
+
+func TestSweepRerunsTrackOnNewUnmatchedAlbum(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	exec(t, e.db, `INSERT INTO external_link(entity_type,entity_id,provider,provider_id,match_method,created_at) VALUES ('recording',1,'apple','1','submitted_id','2026-04-01T00:00:00.000Z')`)
+	exec(t, e.db, `INSERT INTO enrichment_job(recording_id,status,next_attempt_at,created_at,updated_at)
+		VALUES (1,'done','2026-05-01T00:00:00.000Z','2026-05-01T00:00:00.000Z','2026-05-01T00:00:00.000Z')`)
+	status := func() string {
+		var s string
+		e.db.QueryRow(`SELECT status FROM enrichment_job WHERE recording_id=1`).Scan(&s)
+		return s
+	}
+	// An old unmatched album, or a new matched one, changes nothing.
+	exec(t, e.db, `INSERT INTO release(id,title,created_at) VALUES (1,'Old','2026-04-01T00:00:00.000Z'), (2,'Linked','2026-05-20T00:00:00.000Z')`)
+	exec(t, e.db, `INSERT INTO recording_release(recording_id,release_id) VALUES (1,1),(1,2)`)
+	exec(t, e.db, `INSERT INTO external_link(entity_type,entity_id,provider,provider_id,match_method) VALUES ('release',2,'apple','2','lookup')`)
+	if _, err := e.m.Sweep(ctx); err != nil || status() != "done" {
+		t.Fatalf("requeued without a new album: %s %v", status(), err)
+	}
+	// A new edition nothing matched yet: once.
+	exec(t, e.db, `INSERT INTO release(id,title,created_at) VALUES (3,'Deluxe','2026-05-20T00:00:00.000Z')`)
+	exec(t, e.db, `INSERT INTO recording_release(recording_id,release_id) VALUES (1,3)`)
+	if _, err := e.m.Sweep(ctx); err != nil || status() != "queued" {
+		t.Fatalf("not requeued: %s %v", status(), err)
+	}
+	exec(t, e.db, `UPDATE enrichment_job SET status='done', updated_at=?`, e.m.stamp(e.now))
+	if _, err := e.m.Sweep(ctx); err != nil || status() != "done" {
+		t.Fatalf("requeued again: %s %v", status(), err)
+	}
+}
+
+func TestSweepRerunsTrackOnNewSubmittedID(t *testing.T) {
+	e := setup(t)
+	exec(t, e.db, `INSERT INTO enrichment_job(recording_id,status,next_attempt_at,created_at,updated_at)
+		VALUES (1,'done','2026-05-01T00:00:00.000Z','2026-05-01T00:00:00.000Z','2026-05-01T00:00:00.000Z')`)
+	exec(t, e.db, `INSERT INTO external_link(entity_type,entity_id,provider,provider_id,match_method,created_at) VALUES ('recording',1,'apple','2','submitted_id','2026-05-20T00:00:00.000Z')`)
+	if _, err := e.m.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var s string
+	e.db.QueryRow(`SELECT status FROM enrichment_job WHERE recording_id=1`).Scan(&s)
+	if s != "queued" {
+		t.Fatalf("status %s", s)
+	}
+}
