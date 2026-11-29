@@ -98,7 +98,19 @@ func lookupRelease(ctx context.Context, q DB, in Input, rec int64) (int64, error
 		return 0, nil
 	}
 	if Norm(in.Album) != "" {
-		// The track's album of that title, when it has exactly one.
+		// A learned spelling of the album ("girl EDM (disc 1)"), when the track
+		// is on it; else the track's album of that title, when it has exactly one.
+		if a, err := entityByAlias(ctx, q, kRelease, ReleaseAliasKey(in.Album)); err != nil {
+			return 0, err
+		} else if a != 0 {
+			var on bool
+			if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM recording_release WHERE recording_id = ? AND release_id = ?)`, rec, a).Scan(&on); err != nil {
+				return 0, err
+			}
+			if on {
+				return a, nil
+			}
+		}
 		return only(ctx, q, `SELECT rel.id FROM recording_release rr JOIN release rel ON rel.id = rr.release_id
 			WHERE rr.recording_id = ? AND lower(trim(rel.title)) = ? LIMIT 2`, rec, Norm(in.Album))
 	}

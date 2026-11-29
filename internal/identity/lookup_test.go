@@ -60,3 +60,20 @@ func TestLookupGivesUpOnAmbiguousNamesAndConflicts(t *testing.T) {
 		t.Fatalf("conflicting id, got %d", r)
 	}
 }
+
+func TestLookupFindsAlbumByLearnedSpelling(t *testing.T) {
+	d := setup(t)
+	rec, rel, _ := resolve(t, d, sparse("Ninajirachi", "Wayside", "girl EDM"))
+	resolve(t, d, sparse("Ninajirachi", "Other", "Something Else"))
+	if _, err := d.Exec(`INSERT INTO alias(kind, raw_string, entity_id, display) VALUES ('release', ?, ?, 'girl EDM (disc 1)')`,
+		ReleaseAliasKey("girl EDM (disc 1)"), rel); err != nil {
+		t.Fatal(err)
+	}
+	if r, l := lookup(t, d, sparse("Ninajirachi", "Wayside", "girl EDM (disc 1)")); r != rec || l != rel {
+		t.Fatalf("alias: %d %d, want %d %d", r, l, rec, rel)
+	}
+	// The spelling names an album this track is not on: no album.
+	if _, l := lookup(t, d, sparse("Ninajirachi", "Other", "girl EDM (disc 1)")); l != 0 {
+		t.Fatalf("other track got album %d", l)
+	}
+}
