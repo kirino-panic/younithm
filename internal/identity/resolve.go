@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"younithm/internal/providers"
+	"younithm/internal/providers/snapshot"
 )
 
 // DB is the surface the resolver needs; *sql.Tx and *sql.DB satisfy it.
@@ -600,6 +603,14 @@ func (r *Resolver) resolveRelease(ctx context.Context, q DB, in Input, recID int
 			break
 		}
 	}
+	// proven is the catalogue id whose saved barcode showed which album this is.
+	var proven idRef
+	if rel == 0 && title != "" {
+		var err error
+		if rel, proven, err = releaseByBarcode(ctx, q, ids, in.Album); err != nil {
+			return 0, err
+		}
+	}
 	var dupes []int64
 	if rel == 0 && title != "" {
 		var err error
@@ -608,7 +619,14 @@ func (r *Resolver) resolveRelease(ctx context.Context, q DB, in Input, recID int
 		}
 	}
 	if rel != 0 {
-		conflict, err := hasConflict(ctx, q, kRelease, rel, ids)
+		// The album may hold another id of the catalogue whose barcode named it.
+		var others []idRef
+		for _, x := range ids {
+			if x != proven {
+				others = append(others, x)
+			}
+		}
+		conflict, err := hasConflict(ctx, q, kRelease, rel, others)
 		if err != nil {
 			return 0, err
 		}
@@ -654,6 +672,47 @@ func (r *Resolver) resolveRelease(ctx context.Context, q DB, in Input, recID int
 		}
 	}
 	return rel, nil
+}
+
+// releaseByBarcode finds the album behind a Spotify or Apple Music album id no
+// album holds yet. A catalogue can sell one album under several ids, and
+// matching has often seen this one already: its saved answer gives a barcode.
+// The album holding that barcode is the one, if the title agrees too. It also
+// returns the id that showed it.
+func releaseByBarcode(ctx context.Context, q DB, ids []idRef, album string) (int64, idRef, error) {
+	for _, x := range ids {
+		if x.prov != Spotify && x.prov != Apple {
+			continue
+		}
+		var upc sql.NullString
+		err := q.QueryRowContext(ctx, `SELECT json_extract(raw_json, '$.UPC') FROM provider_snapshot
+			WHERE provider=? AND provider_id=? AND kind=? AND status='ok'`, x.prov, x.id, snapshot.KindRelease).Scan(&upc)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return 0, idRef{}, err
+		}
+		code := providers.NormalizeBarcode(upc.String)
+		if code == "" {
+			continue
+		}
+		rel, err := entityByLink(ctx, q, kRelease, UPCProv, code)
+		if err != nil {
+			return 0, idRef{}, err
+		}
+		if rel == 0 {
+			continue
+		}
+		if ok, err := releaseTitleIs(ctx, q, rel, album); err != nil || !ok {
+			if err != nil {
+				return 0, idRef{}, err
+			}
+			continue
+		}
+		return rel, x, nil
+	}
+	return 0, idRef{}, nil
 }
 
 // releaseByTitle finds the album for a listen with no usable id, by title.
