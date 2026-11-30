@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { ApiError, endpoints, type EquivalentItem, type MergePair, type PairSide, type ReviewItem } from "../api";
@@ -30,7 +30,13 @@ export function Review() {
   const [pairsNext, setPairsNext] = useState<number | null>(null);
   const [equivalents, setEquivalents] = useState<EquivalentItem[] | null>(null);
 
+  // Counts changes to the pairs, so a slow refetch can't overwrite a newer one.
+  const pairsSeq = useRef(0);
+  const pairsNextRef = useRef(pairsNext);
+  pairsNextRef.current = pairsNext;
+
   const load = useCallback(async () => {
+    pairsSeq.current++;
     const [r, eq, p] = await Promise.all([endpoints.review().catch(() => null), endpoints.equivalents().catch(() => null), endpoints.mergePairs().catch(() => null)]);
     if (r) { setItems(r.items); setNext(r.next_after_id); }
     if (eq) setEquivalents(eq.items);
@@ -48,18 +54,47 @@ export function Review() {
   const morePairs = async () => {
     if (!pairsNext) return;
     const r = await endpoints.mergePairs(pairsNext);
-    setPairs((cur) => [...(cur || []), ...r.items]);
+    setPairs((cur) => [...(cur || []), ...r.items.filter((p) => !cur?.some((x) => x.id === p.id))]);
     setPairsNext(r.next_after_id);
   };
 
-  // Merge or keep apart, with an undo that brings the pair back.
-  const decidePair = useCallback(async (p: MergePair, merge: boolean) => {
+  // Refetches the pages shown. A merge changes other pairs too: those naming
+  // the track merged away go, and those naming the kept one have new details.
+  const refreshPairs = useCallback(async () => {
+    const seq = ++pairsSeq.current;
+    const end = pairsNextRef.current ?? Infinity;
+    const all: MergePair[] = [];
+    let after: number | null = 0;
+    do {
+      const r: Awaited<ReturnType<typeof endpoints.mergePairs>> = await endpoints.mergePairs(after);
+      all.push(...r.items);
+      after = r.next_after_id;
+    } while (after !== null && after < end);
+    if (seq !== pairsSeq.current) return;
+    setPairs(all);
+    setPairsNext(after);
+  }, []);
+
+  const shift = useShiftHeld();
+
+  // Merge or keep apart, with an undo that brings the pair back. A merge
+  // keeps the top track (a), or the one below it when asked.
+  const decidePair = useCallback(async (p: MergePair, merge: boolean, below = false) => {
     try {
+      const [from, into] = below ? [p.a.id, p.b.id] : [p.b.id, p.a.id];
       const res = merge
-        ? await endpoints.merge("recording", Math.max(p.a.id, p.b.id), Math.min(p.a.id, p.b.id))
+        ? await endpoints.merge("recording", from, into)
         : await endpoints.keepApart("recording", p.a.id, p.b.id);
-      setPairs((cur) => cur?.filter((x) => x.id !== p.id) || null);
+      // Drop the cards this settles now; the refetch brings the rest up to date.
+      pairsSeq.current++;
+      const gone = merge ? from : null;
+      setPairs((cur) => cur?.filter((x) => x.id !== p.id && x.a.id !== gone && x.b.id !== gone) || null);
+      if (gone !== null) {
+        setItems((cur) => cur?.filter((i) => i.recording_id !== gone) || null);
+        setEquivalents((cur) => cur?.filter((i) => i.recording_id !== gone) || null);
+      }
       reloadQueue();
+      refreshPairs().catch(() => {});
       toast({
         text: merge ? "Merged" : "Kept apart",
         action: {
@@ -70,8 +105,10 @@ export function Review() {
       });
     } catch (e) {
       toast({ text: e instanceof ApiError ? e.message : "That didn't work. Try again." });
+      // Matching also merges tracks while this page is open.
+      refreshPairs().catch(() => {});
     }
-  }, [toast, reloadQueue, load]);
+  }, [toast, reloadQueue, load, refreshPairs]);
 
   const more = async () => {
     if (!next) return;
@@ -125,7 +162,7 @@ export function Review() {
       </div>
       {tab === "duplicates" && (!pairs.length ? empty : (
         <div className="groups">
-          {pairs.map((p) => <PairCard key={p.id} pair={p} decide={decidePair} />)}
+          {pairs.map((p) => <PairCard key={p.id} pair={p} shift={shift} decide={decidePair} />)}
           {pairsNext && <button className="btn" style={{ justifySelf: "center" }} onClick={morePairs}>Show more</button>}
         </div>
       ))}
@@ -148,15 +185,35 @@ export function Review() {
   );
 }
 
+function useShiftHeld() {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => setHeld(e.shiftKey);
+    // A release outside the window sends no keyup.
+    const blur = () => setHeld(false);
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
+  return held;
+}
+
 // Two tracks that may be one song: each with its albums, length and plays.
-function PairCard({ pair, decide }: { pair: MergePair; decide: (p: MergePair, merge: boolean) => Promise<void> }) {
+function PairCard({ pair, shift, decide }: { pair: MergePair; shift: boolean; decide: (p: MergePair, merge: boolean, below?: boolean) => Promise<void> }) {
   return (
     <Group>
       <PairRow side={pair.a} />
       <PairRow side={pair.b} />
       <Actions>
         <button className="btn" onClick={() => decide(pair, false)}>Keep apart</button>
-        <button className="btn btn-primary" onClick={() => decide(pair, true)}>Merge</button>
+        {/* Wide enough for either label, so Keep apart doesn't move. */}
+        <button className="btn btn-primary" style={{ minWidth: 120, justifyContent: "center" }}
+          onClick={(e) => decide(pair, true, e.shiftKey)}>{shift ? "Merge below" : "Merge"}</button>
       </Actions>
     </Group>
   );

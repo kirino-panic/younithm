@@ -28,7 +28,7 @@ Two versions that share a title, such as a Vocaloid original and its sung releas
 
 ## Duplicates
 
-Review's Duplicates tab lists track pairs flagged as maybe one song: ids hint they are one, but not enough for matching to merge them. Each side shows its albums, length and plays. **Merge** folds the newer into the older. **Keep apart** drops the flag and records the pair in `merge_rejection`, so matching never flags or merges it again. Both are undoable. A merge drops every flag naming the track merged away.
+Review's Duplicates tab lists track pairs flagged as maybe one song: ids hint they are one, but not enough for matching to merge them. Each side shows its albums, length and plays. **Merge** folds the newer (bottom) into the older (top). With Shift held it reads **Merge below** and folds the top into the bottom. **Keep apart** drops the flag and records the pair in `merge_rejection`, so matching never flags or merges it again. Both are undoable. A merge drops every flag naming the track merged away.
 
 ## Delete
 
