@@ -12,13 +12,26 @@ import (
 
 // PairSide is one track of a pair flagged as maybe one song.
 type PairSide struct {
-	ID         int64    `json:"id"`
-	Title      string   `json:"title"`
-	Artists    string   `json:"artists"`
-	Albums     []string `json:"albums"`
-	DurationMs int64    `json:"duration_ms,omitempty"`
-	Plays      int64    `json:"plays"`
-	Image      string   `json:"image,omitempty"`
+	ID         int64        `json:"id"`
+	Title      string       `json:"title"`
+	Artists    string       `json:"artists"`
+	Albums     []AlbumPlays `json:"albums"`
+	DurationMs int64        `json:"duration_ms,omitempty"`
+	Plays      int64        `json:"plays"`
+	Image      string       `json:"image,omitempty"`
+	Links      []HeldID     `json:"links"`
+}
+
+// AlbumPlays is an album the track is on and how many of its plays came from it.
+type AlbumPlays struct {
+	Title string `json:"title"`
+	Plays int64  `json:"plays"`
+}
+
+// HeldID is a catalogue id the track holds (auto or confirmed).
+type HeldID struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
 }
 
 // Pair is a flagged pair of tracks waiting for a person: the older first.
@@ -100,19 +113,39 @@ func pairSide(ctx context.Context, db Querier, id int64) (PairSide, error) {
 	if img.String != "" && imgID.Valid {
 		s.Image = artwork.URL(artwork.KindRelease, imgID.Int64, img.String)
 	}
-	rows, err := db.QueryContext(ctx, `SELECT COALESCE(NULLIF(rel.display_name, ''), rel.title) FROM recording_release rr
-		JOIN release rel ON rel.id = rr.release_id WHERE rr.recording_id = ? ORDER BY rr.is_primary DESC, rel.id`, id)
+	rows, err := db.QueryContext(ctx, `SELECT COALESCE(NULLIF(rel.display_name, ''), rel.title),
+		(SELECT COUNT(*) FROM scrobble s WHERE s.recording_id = rr.recording_id AND s.release_id = rel.id) AS n
+		FROM recording_release rr JOIN release rel ON rel.id = rr.release_id WHERE rr.recording_id = ?
+		ORDER BY n DESC, rr.is_primary DESC, rel.id`, id)
+	if err != nil {
+		return s, err
+	}
+	s.Albums = []AlbumPlays{}
+	for rows.Next() {
+		var a AlbumPlays
+		if err := rows.Scan(&a.Title, &a.Plays); err != nil {
+			rows.Close()
+			return s, err
+		}
+		s.Albums = append(s.Albums, a)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return s, err
+	}
+	rows, err = db.QueryContext(ctx, `SELECT provider, provider_id FROM external_link
+		WHERE entity_type = 'recording' AND entity_id = ? AND status IN ('auto', 'confirmed') ORDER BY provider, provider_id`, id)
 	if err != nil {
 		return s, err
 	}
 	defer rows.Close()
-	s.Albums = []string{}
+	s.Links = []HeldID{}
 	for rows.Next() {
-		var t string
-		if err := rows.Scan(&t); err != nil {
+		var l HeldID
+		if err := rows.Scan(&l.Provider, &l.ID); err != nil {
 			return s, err
 		}
-		s.Albums = append(s.Albums, t)
+		s.Links = append(s.Links, l)
 	}
 	return s, rows.Err()
 }

@@ -48,6 +48,10 @@ type Options struct {
 	// undoable). Pairs marked ReasonBarcodeVariant are merged through it.
 	// Nil leaves them flagged.
 	Merge func(ctx context.Context, kind string, from, into int64) error
+	// AppleConnected reports whether Apple Music's keys are set. Without them
+	// retired Apple ids aren't offered for review (nothing could be linked).
+	// Nil counts as connected.
+	AppleConnected func(ctx context.Context) bool
 }
 
 func (o Options) withDefaults() Options {
@@ -1156,9 +1160,11 @@ func (m *Manager) Counts(ctx context.Context) (map[string]int64, error) {
 WHERE entity_type='recording' AND status='candidate'`).Scan(&cand); err != nil {
 		return nil, err
 	}
-	eq, err := m.pendingEquivalents(ctx)
-	if err != nil {
-		return nil, err
+	var eq int64
+	if m.o.AppleConnected == nil || m.o.AppleConnected(ctx) {
+		if eq, err = m.pendingEquivalents(ctx); err != nil {
+			return nil, err
+		}
 	}
 	out["equivalents_pending"] = eq
 	out["review_pending"] = cand + eq

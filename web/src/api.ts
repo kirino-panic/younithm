@@ -153,11 +153,12 @@ export interface ScrobbleEditBody {
   new_release?: string;
 }
 export interface EditResult { edit_id: number; summary: string; changes: number }
-export interface PairSide { id: number; title: string; artists: string; albums: string[]; duration_ms?: number; plays: number; image?: string }
+export interface PairSide { id: number; title: string; artists: string; albums: { title: string; plays: number }[]; duration_ms?: number; plays: number; image?: string; links: { provider: string; id: string }[] }
 export interface MergePair { id: number; reason: string; a: PairSide; b: PairSide }
 
 export interface ReviewItem {
   recording_id: number; title: string; artist: string; album: string | null; duration_ms: number | null;
+  plays: number; image?: string; albums: { title: string; plays: number }[]; links: { provider: string; id: string }[];
   candidates: {
     link_id: number; provider: string; provider_id: string; method: string; confidence: number;
     title?: string; artists?: string[]; releases?: string[]; duration_ms?: number;
@@ -170,6 +171,7 @@ export interface ReviewItem {
 // now, which no album the plays named proves is the version played.
 export interface EquivalentItem {
   recording_id: number; title: string; artist: string; duration_ms: number | null;
+  plays: number; image?: string; links: { provider: string; id: string }[];
   albums: { title: string; plays: number }[];
   retired_ids: string[];
   song: { id: string; title: string; artists?: string[]; album?: string; date?: string; duration_ms?: number; isrcs?: string[] };

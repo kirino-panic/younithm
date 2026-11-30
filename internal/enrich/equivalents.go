@@ -72,6 +72,9 @@ type equivalentItem struct {
 	Title       string         `json:"title"`
 	Artist      string         `json:"artist"`
 	DurationMs  *int64         `json:"duration_ms"`
+	Plays       int            `json:"plays"`
+	Image       string         `json:"image,omitempty"`
+	Links       []ownLink      `json:"links"`       // catalogue ids the track holds
 	Albums      []namedAlbum   `json:"albums"`      // what the plays named, most played first
 	RetiredIDs  []string       `json:"retired_ids"` // the export's ids Apple no longer knows
 	Song        equivalentSong `json:"song"`
@@ -131,6 +134,12 @@ FROM recording rec WHERE rec.id = ?`, it.RecordingID).Scan(&it.Title, &it.Durati
 			internal(w, "equivalents", err)
 			return
 		}
+		own := reviewItem{RecordingID: it.RecordingID}
+		if err := h.own(r, &own); err != nil {
+			internal(w, "equivalents", err)
+			return
+		}
+		it.Plays, it.Image, it.Links = own.Plays, own.Image, own.Links
 		if it.Albums, err = h.namedAlbums(ctx, it.RecordingID); err != nil {
 			internal(w, "equivalents", err)
 			return

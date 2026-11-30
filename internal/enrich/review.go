@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"younithm/internal/artwork"
 	"younithm/internal/names"
 
 	"github.com/go-chi/chi/v5"
@@ -112,7 +113,23 @@ type reviewItem struct {
 	Artist      string      `json:"artist"`
 	Album       *string     `json:"album"`
 	DurationMs  *int64      `json:"duration_ms"`
+	Plays       int         `json:"plays"`
+	Image       string      `json:"image,omitempty"`
+	Albums      []albumPlay `json:"albums"`
+	Links       []ownLink   `json:"links"`
 	Candidates  []candidate `json:"candidates"`
+}
+
+// An album the track is on and how many of its plays came from it.
+type albumPlay struct {
+	Title string `json:"title"`
+	Plays int    `json:"plays"`
+}
+
+// A catalogue id the track already holds, so the person sees what is missing.
+type ownLink struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
 }
 
 func (h *Review) list(w http.ResponseWriter, r *http.Request) {
@@ -172,11 +189,71 @@ ORDER BY rec.id LIMIT ?`, after, limit+1)
 			return
 		}
 		items[i].Candidates = cs
+		if err := h.own(r, &items[i]); err != nil {
+			internal(w, "review track", err)
+			return
+		}
 	}
 	if items == nil {
 		items = []reviewItem{}
 	}
 	writeJSON(w, 200, map[string]any{"items": items, "next_after_id": next})
+}
+
+// own fills in the library's side: plays, cover, albums with their plays,
+// and the catalogue ids already linked.
+func (h *Review) own(r *http.Request, it *reviewItem) error {
+	ctx := r.Context()
+	var img sql.NullString
+	var imgID sql.NullInt64
+	if err := h.read.QueryRowContext(ctx, `SELECT
+  (SELECT COUNT(*) FROM scrobble s WHERE s.recording_id = ?1),
+  (SELECT `+artwork.ReleaseImage("rel")+` FROM recording_release rr JOIN release rel ON rel.id = rr.release_id
+     WHERE rr.recording_id = ?1 AND COALESCE(`+artwork.ReleaseImage("rel")+`, '') <> '' ORDER BY rr.is_primary DESC, rel.id LIMIT 1),
+  (SELECT rel.id FROM recording_release rr JOIN release rel ON rel.id = rr.release_id
+     WHERE rr.recording_id = ?1 AND COALESCE(`+artwork.ReleaseImage("rel")+`, '') <> '' ORDER BY rr.is_primary DESC, rel.id LIMIT 1)`,
+		it.RecordingID).Scan(&it.Plays, &img, &imgID); err != nil {
+		return err
+	}
+	if img.String != "" && imgID.Valid {
+		it.Image = artwork.URL(artwork.KindRelease, imgID.Int64, img.String)
+	}
+	rows, err := h.read.QueryContext(ctx, `SELECT COALESCE(NULLIF(rel.display_name, ''), rel.title),
+  (SELECT COUNT(*) FROM scrobble s WHERE s.recording_id = rr.recording_id AND s.release_id = rel.id) AS n
+FROM recording_release rr JOIN release rel ON rel.id = rr.release_id
+WHERE rr.recording_id = ? ORDER BY n DESC, rr.is_primary DESC, rel.id`, it.RecordingID)
+	if err != nil {
+		return err
+	}
+	it.Albums = []albumPlay{}
+	for rows.Next() {
+		var a albumPlay
+		if err := rows.Scan(&a.Title, &a.Plays); err != nil {
+			rows.Close()
+			return err
+		}
+		it.Albums = append(it.Albums, a)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows, err = h.read.QueryContext(ctx, `SELECT provider, provider_id FROM external_link
+WHERE entity_type = 'recording' AND entity_id = ? AND status IN ('auto', 'confirmed')
+ORDER BY provider, provider_id`, it.RecordingID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	it.Links = []ownLink{}
+	for rows.Next() {
+		var l ownLink
+		if err := rows.Scan(&l.Provider, &l.ID); err != nil {
+			return err
+		}
+		it.Links = append(it.Links, l)
+	}
+	return rows.Err()
 }
 
 func (h *Review) candidates(r *http.Request, recID int64) ([]candidate, error) {

@@ -26,9 +26,9 @@ Splitting artist A ("Danny Brown & Underscores") into artists B and C replaces A
 
 Two versions that share a title, such as a Vocaloid original and its sung release on a sister album, can end up as one track when they're joined by name. "Split into its own track" on one of the track's albums gives that album's version a new track. The new track takes the album and every play from it, the catalogue ids whose cached answer lists that album, the ISRCs that only those answers carry, and the aliases that only its plays were submitted under, so later listens with those ids or that artist string find it. Its artists are the album's (or the track's, if the album has none). The original keeps everything else and, counting as edited by hand, isn't touched by matching. A track's only album, with no plays elsewhere, can't be split, nor can an album none of its plays are on. Logged with the album scope, and undoable.
 
-## Same track?
+## Duplicates
 
-Review lists track pairs flagged as maybe one song: ids hint they are one, but not enough for matching to merge them. Each side shows its albums, length and plays. **Merge** folds the newer into the older. **Keep apart** drops the flag and records the pair in `merge_rejection`, so matching never flags or merges it again. Both are undoable. A merge drops every flag naming the track merged away.
+Review's Duplicates tab lists track pairs flagged as maybe one song: ids hint they are one, but not enough for matching to merge them. Each side shows its albums, length and plays. **Merge** folds the newer into the older. **Keep apart** drops the flag and records the pair in `merge_rejection`, so matching never flags or merges it again. Both are undoable. A merge drops every flag naming the track merged away.
 
 ## Delete
 

@@ -290,6 +290,14 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 			_, err := (&edit.Editor{DB: pools.Write}).Merge(ctx, "matching", kind, from, into)
 			return err
 		},
+		AppleConnected: func(ctx context.Context) bool {
+			for _, n := range []string{"apple.team_id", "apple.key_id", "apple.private_key"} {
+				if ok, err := store.Has(ctx, n); err != nil || !ok {
+					return false
+				}
+			}
+			return true
+		},
 	})
 	requeue = func() {
 		if n, err := enr.RequeueAll(o.bg); err != nil {
