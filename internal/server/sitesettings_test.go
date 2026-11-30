@@ -146,16 +146,27 @@ func TestDebugSettings(t *testing.T) {
 		t.Fatalf("fake off: %s", b)
 	}
 	// With tracks in the library, the fake one is taken from it.
+	// One transaction, with a play: the server's cleanup pass runs in the
+	// background and deletes whatever nothing has played.
+	tx, err := e.pools.Write.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
 	for _, q := range []string{
 		`INSERT INTO recording (id, title, duration_ms) VALUES (900, 'Real Song', 200000)`,
 		`INSERT INTO artist (id, name) VALUES (900, 'Real Artist')`,
 		`INSERT INTO recording_artist (recording_id, artist_id) VALUES (900, 900)`,
 		`INSERT INTO release (id, title) VALUES (900, 'Real Album')`,
 		`INSERT INTO recording_release (recording_id, release_id, is_primary) VALUES (900, 900, 1)`,
+		`INSERT INTO scrobble (played_at, raw_artist, raw_title, recording_id, release_id) VALUES ('2024-01-01T10:00:00Z', 'Real Artist', 'Real Song', 900, 900)`,
 	} {
-		if _, err := e.pools.Write.Exec(q); err != nil {
+		if _, err := tx.Exec(q); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 	e.do("PUT", "/api/v1/admin/debug", map[string]any{"fake_now_playing": true})
 	if _, b := anonGet(t, e, "/api/v1/now-playing"); !strings.Contains(b, "Real Song") || !strings.Contains(b, "Real Artist") || !strings.Contains(b, "Real Album") {

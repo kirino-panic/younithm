@@ -10,8 +10,15 @@ import (
 func TestEditAdminEndpoints(t *testing.T) {
 	e := newAdminEnv(t)
 	const p = "/api/v1/admin"
+	// One transaction, and a play for every track: the server's cleanup pass
+	// runs in the background and deletes whatever nothing has played.
+	tx, err := e.pools.Write.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
 	exec := func(q string, a ...any) int64 {
-		res, err := e.pools.Write.Exec(q, a...)
+		res, err := tx.Exec(q, a...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -24,6 +31,10 @@ func TestEditAdminEndpoints(t *testing.T) {
 	exec(`INSERT INTO recording_artist(recording_id, artist_id) VALUES (?,?)`, recA, art)
 	exec(`INSERT INTO recording_artist(recording_id, artist_id) VALUES (?,?)`, recB, art)
 	sc := exec(`INSERT INTO scrobble(played_at, raw_artist, raw_title, recording_id) VALUES ('2024-01-01T10:00:00Z','Artist','Sng',?)`, recA)
+	exec(`INSERT INTO scrobble(played_at, raw_artist, raw_title, recording_id) VALUES ('2024-01-01T11:00:00Z','Artist','Song',?)`, recB)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 
 	// Everything is admin-only, including reads of history and raw values.
 	for _, c := range [][2]string{
@@ -77,11 +88,11 @@ func TestEditAdminEndpoints(t *testing.T) {
 	}
 	resp, body = e.do("POST", p+"/scrobbles/bulk/preview", map[string]any{
 		"filter": map[string]any{"recording_id": recB}, "set": map[string]any{"shift_seconds": 60}})
-	if resp.StatusCode != 200 || !strings.Contains(body, `"matched":1`) {
+	if resp.StatusCode != 200 || !strings.Contains(body, `"matched":2`) {
 		t.Fatalf("preview: %d %s", resp.StatusCode, body)
 	}
 	resp, body = e.do("POST", p+"/scrobbles/bulk/apply", map[string]any{
-		"filter": map[string]any{"recording_id": recB}, "set": map[string]any{"shift_seconds": 60}, "expected_matched": 1})
+		"filter": map[string]any{"recording_id": recB}, "set": map[string]any{"shift_seconds": 60}, "expected_matched": 2})
 	if resp.StatusCode != 200 {
 		t.Fatalf("apply: %d %s", resp.StatusCode, body)
 	}
