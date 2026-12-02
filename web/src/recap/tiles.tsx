@@ -47,7 +47,7 @@ export const RECAP_TILES: Specs = {
   },
   recap_top: {
     label: "Top list", icon: ListOrdered,
-    sizes: [{ label: "Standard", w: 4, h: 7 }, { label: "Wide", w: 6, h: 7 }],
+    sizes: [{ label: "Standard", w: 4, h: 12 }, { label: "Wide", w: 6, h: 12 }],
     opts: { kind: "artists" }, options: [{ key: "kind", label: "Show", choices: KINDS }], mobile: "grow",
     render: (t) => <TopTile kind={(t.opts.kind as TopKind) || "artists"} />,
   },
@@ -82,12 +82,12 @@ const at = (type: TileType, x: number, y: number, w: number, h: number, opts: Re
 export const DEFAULT_RECAP: BoardDoc = {
   tiles: [
     at("recap_stats", 0, 0, 12, 3, { metrics: RECAP_METRICS.map(([k]) => k) }),
-    at("recap_top", 0, 3, 4, 7, { kind: "artists" }),
-    at("recap_top", 4, 3, 4, 7, { kind: "tracks" }),
-    at("recap_top", 8, 3, 4, 7, { kind: "albums" }),
-    at("recap_timeline", 0, 10, 6, 6),
-    at("recap_hours", 6, 10, 6, 6),
-    at("recap_discoveries", 0, 16, 12, 7, { show: "both" }),
+    at("recap_top", 0, 3, 4, 12, { kind: "artists" }),
+    at("recap_top", 4, 3, 4, 12, { kind: "tracks" }),
+    at("recap_top", 8, 3, 4, 12, { kind: "albums" }),
+    at("recap_timeline", 0, 15, 6, 6),
+    at("recap_hours", 6, 15, 6, 6),
+    at("recap_discoveries", 0, 21, 12, 7, { show: "both" }),
   ],
 };
 
@@ -128,8 +128,8 @@ function StatsTile({ t }: { t: TileDef }) {
 function Stat({ label, value, foot }: { label: string; value: string; foot: ReactNode }) {
   return (
     <div className="stat">
-      <span className="stat-label">{label}</span>
       <span className="recap-big num">{value}</span>
+      <span className="stat-label">{label}</span>
       {foot !== null && <span className="recap-foot num">{foot}</span>}
     </div>
   );
@@ -161,7 +161,7 @@ function TopTile({ kind }: { kind: TopKind }) {
 }
 
 function Rows({ kind, items, ranked = true }: { kind: TopKind; items: TopItem[]; ranked?: boolean }) {
-  if (!items.length) return <div className="tile-empty">None</div>;
+  if (!items.length) return <div className="tile-empty">No listens yet</div>;
   const rk = ranks(items.map((i) => i.plays));
   return (
     <div className="tile-body list">
@@ -174,7 +174,7 @@ function Rows({ kind, items, ranked = true }: { kind: TopKind; items: TopItem[];
               <span className="list-title truncate">{it.name}</span>
               {it.artist && <span className="list-sub truncate">{it.artist}</span>}
             </span>
-            <span className="list-end list-count num" aria-label={plays(it.plays)}>{fmtNum(it.plays)}</span>
+            <span className="list-end num" aria-label={plays(it.plays)}>{fmtNum(it.plays)}</span>
           </>
         );
         return it.id

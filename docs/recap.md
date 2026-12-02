@@ -20,7 +20,7 @@ The picked period goes in the URL (`?period=last_year`, or `?period=custom&from=
 ## What it shows
 
 - Stats: minutes, plays, artists and tracks, each with its change against the previous period; the busiest day; the longest run of days with a listen.
-- Top lists: the five most played artists, tracks and albums, with play counts.
+- Top lists: the ten most played artists, tracks and albums, with play counts.
 - Plays over time: by day for periods up to 62 days, by month beyond that; and by hour of the day.
 - Discoveries: artists and tracks whose first listen ever falls in the period, with the most played of them. Only matched listens count, since an unmatched name may be an artist already heard under another spelling. All time has no discoveries, as everything would be one.
 

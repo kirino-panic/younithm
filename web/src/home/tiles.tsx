@@ -209,7 +209,7 @@ function TopTile({ t }: { t: TileDef }) {
 
   return (
     <>
-      <Title end={<span className="faint" style={{ fontWeight: 500 }}>{RANGE_LABEL[range]}</span>}>Top {kind}</Title>
+      <Title end={<span className="faint">{RANGE_LABEL[range]}</span>}>Top {kind}</Title>
       {error ? <Empty>Hidden</Empty> : !items.length ? <Empty /> : (
         <div className="tile-body list list-fill">
           {lead && (
@@ -267,7 +267,7 @@ function ActivityTile() {
   const streak = useMemo(() => streakDays(data?.per_day || []), [data]);
   return (
     <>
-      <Title end={<span className="faint num" style={{ fontWeight: 500 }}>Streak {streak}</span>}>Activity</Title>
+      <Title end={<span className="faint num">Streak {streak}</span>}>Activity</Title>
       {error ? <Empty>Hidden</Empty> : (
         <div ref={ref} className="tile-body" style={{ display: "flex", alignItems: "center" }}>
           <div className="heat" style={{ width: "100%" }}>

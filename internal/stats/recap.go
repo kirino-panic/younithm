@@ -137,8 +137,11 @@ type recap struct {
 	LongestStreak *streak     `json:"longest_streak"`
 }
 
-// recapTop is how many entries each recap list holds.
-const recapTop = 5
+// How many entries the top lists and the discovery lists hold.
+const (
+	recapTop      = 10
+	recapDiscover = 5
+)
 
 func (h *Handler) recap(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -246,7 +249,7 @@ func (h *Handler) discovered(ctx context.Context, kind, q string, w window) (int
 	items := []topItem{}
 	for rows.Next() {
 		n++
-		if len(items) == recapTop {
+		if len(items) == recapDiscover {
 			continue
 		}
 		var it topItem
