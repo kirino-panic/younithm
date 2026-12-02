@@ -889,12 +889,19 @@ a.search-all:hover { color: var(--accent); }
 .share-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s5); }
 .share-main-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 /* The preview fits a stage of fixed height, centred. */
-.share-stage { height: min(70vh, 640px); min-width: 0; display: grid; place-items: center; }
-.share-stage-card { width: calc(min(70vh, 640px) * 9 / 16); }
-.share-preview { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--sep); }
-.share-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
-.share-thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
-.share-thumb { display: flex; flex-direction: column; gap: 6px; padding: 4px; border-radius: 10px; border: 2px solid transparent; background: none; cursor: pointer; font-size: var(--t-caption); color: var(--label-2); }
+/* The preview is centred in the stage and scaled to fit it. It's placed
+   absolutely so Safari resolves its percentage limits. */
+.share-stage { --stage: min(70vh, 640px); height: var(--stage); min-width: 0; position: relative; }
+.share-stage-card { width: calc(var(--stage) * 9 / 16); }
+.share-preview { position: absolute; inset: 0; margin: auto; display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--sep); }
+/* Rows get even space above and below, so each sits centred between its dividers. */
+.share-side { display: flex; flex-direction: column; min-width: 0; }
+.share-side .row-setting { padding-block: calc(var(--s3) / 2); }
+/* The grid's option switches share one width, split evenly. */
+.share-side .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 222px; }
+.share-side .seg button { padding-inline: 4px; }
+.share-thumbs { display: flex; justify-content: center; gap: var(--s2); margin-bottom: calc(var(--s3) / 2); }
+.share-thumb { flex: 0 1 25%; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px; border-radius: 10px; border: 2px solid transparent; background: none; cursor: pointer; font-size: var(--t-caption); color: var(--label-2); }
 .share-thumb canvas { width: 100%; aspect-ratio: 9 / 16; border-radius: 6px; display: block; }
 .share-thumb[aria-checked="true"] { border-color: var(--accent); color: var(--label); }
 .share-swatches { display: flex; gap: var(--s2); }
@@ -915,8 +922,7 @@ a.search-all:hover { color: var(--accent); }
   .modal:has(> .share) { height: min(92dvh, 900px); display: flex; flex-direction: column; }
   .share { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .share-main, .share-main-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
-  .share-stage, .share-stage-card { height: 44vh; width: 100%; flex: none; }
-  .share-side { flex: 1; }
-  .share-thumbs { display: flex; overflow-x: auto; }
-  .share-thumb { flex: 0 0 64px; }
+  /* The preview takes what the options leave. */
+  .share-stage, .share-stage-card { height: auto; width: 100%; flex: 1 1 0; min-height: 160px; }
+  .share-side { flex: none; }
 }
