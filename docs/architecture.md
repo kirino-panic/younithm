@@ -21,7 +21,7 @@ internal/enrich/       enrichment worker, review queue, names in preferred langu
 internal/names/        display-name and language preferences
 internal/edit/         editing, merge, aliases, bulk edit, edit log and undo
 internal/artwork/      artwork worker and image serving
-internal/stats/        public read API: recent, top, stats, entity pages, library
+internal/stats/        public read API: recent, top, stats, recap, entity pages, library
 internal/ratelimit/    per-IP token bucket for public endpoints
 internal/debugadmin/   counts and library wipe used by the debug tools
 internal/debugui/      developer UI (off by default)
@@ -73,4 +73,4 @@ SQLite in WAL mode via `modernc.org/sqlite` (pure Go, no CGO). `db.OpenPools` re
 
 ## Frontend
 
-React with React Router, built by Vite. Public routes: the home page (a tile dashboard the admin designs), artist, album and track pages, scrobbles and library. Admin routes: settings, imports, review, connections. `/setup` and `/welcome` handle first run.
+React with React Router, built by Vite. Public routes: the home page and the recap page (tile dashboards the admin designs; see [recap.md](recap.md)), artist, album and track pages, scrobbles and library. Admin routes: settings, imports, review, connections. `/setup` and `/welcome` handle first run.

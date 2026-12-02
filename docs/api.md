@@ -75,9 +75,9 @@ A now-playing entry expires at its start plus the track's duration (plus 10 s), 
 | Endpoint | Auth | Does |
 |---|---|---|
 | `GET /api/v1/site` | Public | Section visibility |
-| `GET /api/v1/site/page` | Public | Home page document (theme, tiles, custom CSS), stored as opaque JSON |
+| `GET /api/v1/site/page` | Public | Page document (theme, home tiles, recap tiles under `recap`, custom CSS), stored as opaque JSON |
 | `GET /api/v1/site/profile`, `/site/profile/avatar` | Public | Display name and avatar |
-| `PUT /api/v1/admin/site/page` | Session | Save the home page |
+| `PUT /api/v1/admin/site/page` | Session | Save the page document |
 | `PUT /api/v1/admin/profile` | Session | Save display name and avatar |
 | `GET /api/v1/admin/settings` | Session | Sections with their public flags |
 | `PUT /api/v1/admin/settings/visibility` | Session | `{"sections": {"scrobbles": false}}` |
