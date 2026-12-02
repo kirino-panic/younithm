@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"younithm/internal/providers"
+	"younithm/internal/providers/apple"
 	"younithm/internal/secrets"
 )
 
@@ -45,8 +46,9 @@ var providerDefs = []providerDef{
 		{Name: "apple.team_id", Label: "Team ID"},
 		{Name: "apple.key_id", Label: "Key ID"},
 		{Name: "apple.private_key", Label: "Private key (.p8 contents)", Multiline: true},
-	}, Note: "Developer token signed with your MusicKit .p8 key. The keyless iTunes Search API is an opt-in stand-in (YOUNITHM_ENABLE_ITUNES)."},
-	{ID: providers.ITunes, Label: "iTunes Search (fallback)", Note: "Keyless fallback for Apple Music, off by default (YOUNITHM_ENABLE_ITUNES=1). When on, it is active only while no Apple private key is saved, and it sends artist/title text to Apple. Nothing to enter."},
+		{Name: apple.WebTokenSetting, Label: "Experimental web mode", Reveal: true, Help: "Set true to enable; delete to use developer credentials. Depends on Apple's website and may break without notice."},
+	}, Note: "Use your MusicKit .p8 key or explicitly enable experimental web mode. Discovered tokens stay in memory."},
+	{ID: providers.ITunes, Label: "iTunes Search (fallback)", Note: "Keyless fallback for Apple Music, off by default (YOUNITHM_ENABLE_ITUNES=1). When on, it is active only while no Apple private key is saved and experimental web mode is disabled. It sends artist/title text to Apple. Nothing to enter."},
 }
 
 func fieldKnown(name string) bool {
@@ -104,7 +106,9 @@ func (d Deps) connections(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			all = all && m.Set
+			if f.Name != apple.WebTokenSetting {
+				all = all && m.Set
+			}
 			ps.Fields = append(ps.Fields, fs)
 		}
 		ps.Configured = all
@@ -112,6 +116,10 @@ func (d Deps) connections(w http.ResponseWriter, r *http.Request) {
 			ps.Source = "saved here"
 		}
 		switch p.ID {
+		case providers.AppleMusic:
+			if v, _ := d.Secrets.Get(ctx, apple.WebTokenSetting); v == "true" {
+				ps.Configured, ps.Source = true, "experimental web mode"
+			}
 		case providers.MusicBrainz:
 			if !all && d.MusicBrainzEnvContact != "" {
 				ps.Configured, ps.Source = true, "MUSICBRAINZ_CONTACT env"
@@ -121,13 +129,14 @@ func (d Deps) connections(w http.ResponseWriter, r *http.Request) {
 			}
 		case providers.ITunes:
 			ok, _ := d.Secrets.Has(ctx, "apple.private_key")
+			web, _ := d.Secrets.Get(ctx, apple.WebTokenSetting)
 			switch {
 			case !d.ITunesEnabled:
 				ps.Configured, ps.Source = false, "off (set YOUNITHM_ENABLE_ITUNES=1 to turn on)"
-			case ok:
-				ps.Configured, ps.Source = false, "inactive: Apple key saved"
+			case ok || web == "true":
+				ps.Configured, ps.Source = false, "inactive: Apple Music configured"
 			default:
-				ps.Configured, ps.Source = true, "active while no Apple key is saved"
+				ps.Configured, ps.Source = true, "active while Apple Music is unconfigured"
 			}
 		}
 		out = append(out, ps)
@@ -154,6 +163,10 @@ func (d Deps) setConnection(w http.ResponseWriter, r *http.Request) {
 	v := strings.TrimSpace(in.Value)
 	if v == "" || len(v) > maxValueLen {
 		fail(w, http.StatusBadRequest, "value is empty or too long")
+		return
+	}
+	if name == apple.WebTokenSetting && v != "true" {
+		fail(w, http.StatusBadRequest, "web mode flag must be true; delete it to disable")
 		return
 	}
 	if err := d.Secrets.Set(r.Context(), name, v); err != nil {

@@ -1,6 +1,6 @@
 # Providers and enrichment
 
-Metadata comes from MusicBrainz, Spotify and Apple Music, using your own credentials. Nothing is sent to a provider you haven't set up. What enrichment writes, and why, is in [identity.md](identity.md).
+Metadata comes from MusicBrainz, Spotify and Apple Music, using your own credentials or an explicitly enabled experimental Apple web connection. Nothing is sent to a provider you haven't set up. What enrichment writes, and why, is in [identity.md](identity.md).
 
 ## Providers
 
@@ -8,10 +8,22 @@ Metadata comes from MusicBrainz, Spotify and Apple Music, using your own credent
 |---|---|---|
 | MusicBrainz | A contact (email or URL) | Sent in the User-Agent as `younithm/<version> ( <contact> )`. 1 request per second, shared across all callers. Skipped until a contact is set |
 | Spotify | Client ID and secret | Client-credentials flow only |
-| Apple Music | Team ID, key ID, `.p8` private key | The server signs its own developer-token JWT |
-| iTunes Search | None | Off unless `YOUNITHM_ENABLE_ITUNES=1`, and then used only while Apple Music keys are unset |
+| Apple Music | Team ID, key ID, `.p8` private key, or experimental web mode | The server signs a developer-token JWT or discovers the web player's catalog token |
+| iTunes Search | None | Off unless `YOUNITHM_ENABLE_ITUNES=1`, and then used only while no Apple private key is saved and experimental web mode is disabled |
 
 Credentials are entered under **Admin → Connections** and stored encrypted (see [security.md](security.md)). They are read on every call, so changes apply without a restart. Saving new provider keys queues every recording again after a 20 s pause. `MUSICBRAINZ_CONTACT` is a fallback; a contact saved in Connections wins.
+
+### Experimental Apple Music web mode
+
+In onboarding or **Admin → Connections → Apple Music**, enable **Experimental web mode** and connect. No developer credentials are needed. Existing connections can switch this mode on or off while keeping their saved developer credentials. Disabling web mode resumes developer authentication when those credentials are present; otherwise Apple Music is unconfigured. **Remove** deletes the flag and saved developer credentials.
+
+This mode depends on Apple's website and may stop working without notice. It is an unofficial catalog-only connection, with no user library or playback access. The server fetches `music.apple.com/us/new`, discovers its current `/assets/index*.js` entry bundle, and selects an embedded ES256 JWT with issuer `AMPWebPlay`. It sends catalog requests to the existing Apple Music API with `Origin: https://music.apple.com`, emulating the web player's origin. The December 2, 2026 feasibility probe required this header; discovery of a token alone was insufficient. Technical acceptance does not establish permission for third-party reuse.
+
+Only the opt-in flag (`apple.web_token_enabled=true`) is saved, through the existing encrypted settings API. Deleting that flag disables web mode. Discovered bearer tokens stay in memory and are never returned in connection responses. Tokens are cached for at most six hours and refreshed five minutes before their decoded expiration; decoding identifies candidates and does not verify signatures. Discovery is shared across concurrent calls, confined to the web origin, and bounded by response-size and request-time limits. Downloaded JavaScript is never executed.
+
+A rejected token triggers one rediscovery; the same rejected token is not immediately sent again. Continued rejection or discovery failure causes at least a minute of backoff and a retryable enrichment error, rather than a missing-song result. Discovery rate limits with a longer `Retry-After` extend the backoff. Web mode takes precedence over saved developer credentials and suppresses the iTunes fallback; failures do not silently switch authentication modes.
+
+The opt-in live provider smoke test is `YOUNITHM_TEST_APPLE_WEB=1 go test ./internal/providers/apple -run TestWebLiveCatalog -v`. Normal tests use synthetic tokens and local HTTP servers.
 
 MusicBrainz answers `503` when the rate is exceeded. The client honours `Retry-After` when present, otherwise waits 5 s, and handles both 503 and 429.
 

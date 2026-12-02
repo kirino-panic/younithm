@@ -1,12 +1,6 @@
-// Package apple is the Apple Music API provider. Requests carry a developer
-// token: an ES256 JWT signed with the .p8 key from the Apple Developer
-// account (team id, key id, private key). Only the catalogue is used; there
-// is no user token and no access to anyone's library.
-//
-// The JWT format and endpoint shapes are from Apple's public documentation as
-// remembered; they have not been run against the live API from this
-// repository. Credentials are read through a callback so keys entered in the
-// admin UI apply without a restart.
+// Package apple reads the Apple Music catalogue using developer credentials
+// or an explicitly enabled experimental web-player token. There is no user
+// token and no access to anyone's library. Settings apply without a restart.
 package apple
 
 import (
@@ -45,16 +39,20 @@ const (
 type Credentials func(ctx context.Context) (teamID, keyID, privateKey string, err error)
 
 type Config struct {
-	Credentials Credentials // required
-	BaseURL     string
-	Storefront  string // default "us"
-	HTTPClient  *http.Client
-	Now         func() time.Time
+	Credentials Credentials // required unless WebTokenEnabled is supplied
+	// WebTokenEnabled opts into automatic web-player token discovery. When true,
+	// it takes precedence over developer credentials; failure never switches modes.
+	WebTokenEnabled func(context.Context) (bool, error)
+	BaseURL         string
+	Storefront      string // default "us"
+	HTTPClient      *http.Client
+	Now             func() time.Time
 }
 
 type Client struct {
 	cfg Config
 	hc  *http.Client
+	web *webTokenSource
 
 	mu      sync.Mutex
 	token   string
@@ -79,7 +77,7 @@ var (
 )
 
 func New(cfg Config) (*Client, error) {
-	if cfg.Credentials == nil {
+	if cfg.Credentials == nil && cfg.WebTokenEnabled == nil {
 		return nil, fmt.Errorf("apple: credentials callback required: %w", providers.ErrNotConfigured)
 	}
 	if cfg.BaseURL == "" {
@@ -95,7 +93,7 @@ func New(cfg Config) (*Client, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
-	return &Client{cfg: cfg, hc: hc}, nil
+	return &Client{cfg: cfg, hc: hc, web: newWebTokenSource(hc, cfg.Now)}, nil
 }
 
 func (c *Client) Name() string { return providers.AppleMusic }
@@ -167,6 +165,9 @@ func VerifyToken(tok string, pub *ecdsa.PublicKey) (header, claims map[string]an
 }
 
 func (c *Client) developerToken(ctx context.Context, force bool) (string, error) {
+	if c.cfg.Credentials == nil {
+		return "", providers.ErrNotConfigured
+	}
 	team, kid, pk, err := c.cfg.Credentials(ctx)
 	if err != nil {
 		if errors.Is(err, providers.ErrNotConfigured) {
@@ -307,7 +308,7 @@ func (c *Client) SearchTrack(ctx context.Context, q providers.TrackQuery) ([]pro
 			Songs struct{ Data []resource } `json:"songs"`
 		} `json:"results"`
 	}
-	if err := c.get(ctx, c.cat("/search?"+v.Encode()+"&"+songInclude), &out); err != nil {
+	if err := c.get(ctx, c.cat("/search?"+v.Encode()+"&include[songs]=albums,artists"), &out); err != nil {
 		return nil, err
 	}
 	return tracks(out.Results.Songs.Data), nil
@@ -528,8 +529,22 @@ func digits(s string) bool {
 var errRetryAuth = errors.New("retry with fresh token")
 
 func (c *Client) get(ctx context.Context, path string, dst any) error {
+	useWeb := false
+	if c.cfg.WebTokenEnabled != nil {
+		var err error
+		useWeb, err = c.cfg.WebTokenEnabled(ctx)
+		if err != nil {
+			return err
+		}
+	}
 	for attempt := 0; ; attempt++ {
-		tok, err := c.developerToken(ctx, attempt > 0)
+		var tok string
+		var err error
+		if useWeb {
+			tok, err = c.web.Token(ctx)
+		} else {
+			tok, err = c.developerToken(ctx, attempt > 0)
+		}
 		if err != nil {
 			return err
 		}
@@ -539,6 +554,9 @@ func (c *Client) get(ctx context.Context, path string, dst any) error {
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 		req.Header.Set("Accept", "application/json")
+		if useWeb {
+			req.Header.Set("Origin", webOrigin)
+		}
 		resp, err := c.hc.Do(req)
 		if err != nil {
 			return err
@@ -558,11 +576,21 @@ func (c *Client) get(ctx context.Context, path string, dst any) error {
 				return &providers.RateLimitedError{Provider: providers.AppleMusic, RetryAfter: ra}
 			case resp.StatusCode == http.StatusUnauthorized:
 				io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+				if useWeb {
+					c.web.Invalidate(tok)
+				}
 				if attempt == 0 {
 					return errRetryAuth // re-sign once, in case of clock skew or a stale token
 				}
+				if useWeb {
+					return webUnavailable()
+				}
 				return fmt.Errorf("apple: developer token rejected (HTTP 401): %w", providers.ErrNotConfigured)
 			case resp.StatusCode != http.StatusOK:
+				if useWeb {
+					// Do not expose upstream response bodies, which may echo tokens.
+					return fmt.Errorf("apple: experimental web API returned HTTP %d", resp.StatusCode)
+				}
 				b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 				return fmt.Errorf("apple: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
 			}

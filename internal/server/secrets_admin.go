@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"younithm/internal/auth"
+	"younithm/internal/providers/apple"
 	"younithm/internal/secrets"
 )
 
@@ -22,6 +23,7 @@ var providerSecrets = []string{
 	"apple.team_id",
 	"apple.key_id",
 	"apple.private_key",
+	apple.WebTokenSetting, // opt-in flag only; discovered bearer tokens stay in memory
 }
 
 const maxSecretLen = 8 << 10 // a .p8 key is ~250 bytes; stay generous but bounded
@@ -96,6 +98,10 @@ func mountSecretsAdmin(r chi.Router, st *secrets.Store, onChange func()) {
 				}
 				v := strings.TrimSpace(in.Value)
 				if v == "" || len(v) > maxSecretLen {
+					writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad_value"})
+					return
+				}
+				if name == apple.WebTokenSetting && v != "true" {
 					writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad_value"})
 					return
 				}

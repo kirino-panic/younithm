@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { endpoints, type SecretMeta } from "../api";
-import { KeyFile, PROVIDERS } from "../admin/Connections";
+import { APPLE_WEB_FLAG, APPLE_WEB_NOTE, KeyFile, PROVIDERS, providerFields } from "../admin/Connections";
 import { Group, SettingRow, Status, Switch, useData } from "../ui";
 import { useDraft, type ProviderKey } from "./draft";
 import { useSimulated } from "./simulate";
@@ -31,17 +31,20 @@ export function useConnections() {
   const [busy, setBusy] = useState(false);
 
   // Already stored (set up in Admin before): shown as connected, left alone.
-  const saved = (p: (typeof PROVIDERS)[number]) => p.fields.every(([n]) => !!secrets.data?.secrets.find((s) => s.name === n)?.set);
+  const saved = (p: (typeof PROVIDERS)[number]) =>
+    (p.key === "apple" && !!secrets.data?.secrets.find((s) => s.name === APPLE_WEB_FLAG)?.set) ||
+    p.fields.every(([n]) => !!secrets.data?.secrets.find((s) => s.name === n)?.set);
   const verified = (k: ProviderKey) => draft.verified.includes(k);
   const setCheck = (k: ProviderKey, c?: Check) => setChecks((cs) => ({ ...cs, [k]: c }));
   const setValue = (n: string, v: string, k: ProviderKey) =>
     update((d) => ({ ...d, values: { ...d.values, [n]: v }, verified: d.verified.filter((x) => x !== k) }));
 
   const checkOne = async (p: (typeof PROVIDERS)[number]): Promise<boolean> => {
-    const vals = Object.fromEntries(p.fields.map(([n]) => [n, draft.values[n]?.trim() || ""]));
+    const fields = providerFields(p, draft.values);
+    const vals = Object.fromEntries(fields.map(([n]) => [n, draft.values[n]?.trim() || ""]));
     // A simulated run needs no real values; the debug panel picks the outcome.
     const fail = simulate ? failures.get(`connections.${p.key}`) : undefined;
-    const empty = p.fields.filter(([n]) => !vals[n]).map(([, label]) => label);
+    const empty = fields.filter(([n]) => !vals[n]).map(([, label]) => label);
     if ((!simulate && empty.length) || fail === "missing") {
       setCheck(p.key, { state: "error", kind: "missing", fields: list(empty.length ? empty : p.fields.map(([, l]) => l)) });
       return false;
@@ -108,7 +111,13 @@ export function useConnections() {
                 <Switch label={p.name} checked={stored || open} disabled={busy || stored} onChange={toggle} />
               </span>
             </div>
-            {open && p.fields.map(([n, label]) => (
+            {open && p.key === "apple" && <SettingRow label="Experimental web mode">
+              <Switch label="Experimental web mode" disabled={busy} checked={draft.values[APPLE_WEB_FLAG] === "true"}
+                onChange={(v) => { setValue(APPLE_WEB_FLAG, v ? "true" : "", p.key); setCheck(p.key); }} />
+            </SettingRow>}
+            {open && p.key === "apple" && draft.values[APPLE_WEB_FLAG] === "true" &&
+              <div className="row-setting row-note"><span className="faint">{APPLE_WEB_NOTE}</span></div>}
+            {open && !(p.key === "apple" && draft.values[APPLE_WEB_FLAG] === "true") && p.fields.map(([n, label]) => (
               <SettingRow key={n} label={label}>
                 {n === "apple.private_key"
                   ? <KeyFile label={label} hint={draft.values[n] ? t("connections.keyChosen") : ""} onRead={(v) => { setValue(n, v, p.key); setCheck(p.key); }}

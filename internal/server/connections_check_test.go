@@ -1,10 +1,59 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+
+	"younithm/internal/providers"
+	"younithm/internal/providers/apple"
 )
+
+func TestAppleConnectionModes(t *testing.T) {
+	// Web mode needs no developer credentials. Constructing a check client must
+	// not fetch or persist a token; network access happens only during the check.
+	if _, err := tryProvider(providers.AppleMusic, map[string]string{apple.WebTokenSetting: "true"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tryProvider(providers.AppleMusic, map[string]string{apple.WebTokenSetting: "false"}); err == nil {
+		t.Fatal("accepted invalid flag")
+	}
+	if _, err := tryProvider(providers.AppleMusic, map[string]string{}); err == nil {
+		t.Fatal("developer mode accepted missing credentials")
+	}
+	// The saved client starts unconfigured and does not discover web tokens
+	// unless the flag is explicitly enabled.
+	e := newAdminEnv(t)
+	e.setup()
+	resp, body := e.do("POST", "/api/v1/admin/connections/apple/check", nil)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"error_kind":"not_configured"`) {
+		t.Fatalf("default: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := e.do("POST", "/api/v1/auth/reauth", map[string]string{"password": adminPW}); resp.StatusCode != 200 {
+		t.Fatalf("reauth: %d %s", resp.StatusCode, body)
+	}
+	for _, value := range []string{"false", "enabled", "a-bearer-token"} {
+		if resp, _ := e.do("PUT", "/api/v1/admin/secrets/"+apple.WebTokenSetting, map[string]string{"value": value}); resp.StatusCode != 400 {
+			t.Fatalf("accepted flag %q", value)
+		}
+	}
+	if resp, body := e.do("PUT", "/api/v1/admin/secrets/"+apple.WebTokenSetting, map[string]string{"value": "true"}); resp.StatusCode != 200 {
+		t.Fatalf("enable: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := e.do("DELETE", "/api/v1/admin/secrets/"+apple.WebTokenSetting, nil); resp.StatusCode != 204 {
+		t.Fatalf("disable: %d", resp.StatusCode)
+	}
+	resp, body = e.do("POST", "/api/v1/admin/connections/apple/check", nil)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"error_kind":"not_configured"`) {
+		t.Fatalf("after disable: %d %s", resp.StatusCode, body)
+	}
+	c, _ := apple.New(apple.Config{WebTokenEnabled: func(context.Context) (bool, error) { return false, nil }})
+	if _, err := c.GetTrack(context.Background(), "1001"); !errors.Is(err, providers.ErrNotConfigured) {
+		t.Fatalf("disabled without credentials: %v", err)
+	}
+}
 
 func TestConnectionCheck(t *testing.T) {
 	e := newAdminEnv(t)

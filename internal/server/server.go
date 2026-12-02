@@ -257,8 +257,8 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 	}}); err == nil {
 		reg.Add(sp)
 	}
-	// Apple Music (developer-token JWT from the .p8 key) when its three
-	// secrets are set. The keyless iTunes Search API can stand in until then, but
+	// Apple Music uses developer credentials or the explicitly enabled web mode.
+	// The keyless iTunes Search API can stand in until then, but
 	// only when explicitly enabled (YOUNITHM_ENABLE_ITUNES): it is never on by default.
 	appleSecret := func(ctx context.Context, name string) (string, error) {
 		v, err := store.Get(ctx, name)
@@ -267,7 +267,14 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 		}
 		return v, err
 	}
-	if ap, err := apple.New(apple.Config{Credentials: func(ctx context.Context) (string, string, string, error) {
+	appleWebEnabled := func(ctx context.Context) (bool, error) {
+		value, err := store.Get(ctx, apple.WebTokenSetting)
+		if errors.Is(err, secrets.ErrNotSet) {
+			return false, nil
+		}
+		return value == "true", err
+	}
+	if ap, err := apple.New(apple.Config{WebTokenEnabled: appleWebEnabled, Credentials: func(ctx context.Context) (string, string, string, error) {
 		team, err := appleSecret(ctx, "apple.team_id")
 		if err != nil {
 			return "", "", "", err
@@ -284,6 +291,10 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 	mountConnectionCheck(r, reg)
 	if cfg.EnableITunes {
 		reg.Add(providers.When(itunes.New(itunes.Config{}), func(ctx context.Context) bool {
+			web, err := appleWebEnabled(ctx)
+			if err != nil || web {
+				return false
+			}
 			ok, err := store.Has(ctx, "apple.private_key")
 			return err == nil && !ok
 		}))
@@ -294,6 +305,9 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 			return err
 		},
 		AppleConnected: func(ctx context.Context) bool {
+			if web, err := appleWebEnabled(ctx); err != nil || web {
+				return err == nil && web
+			}
 			for _, n := range []string{"apple.team_id", "apple.key_id", "apple.private_key"} {
 				if ok, err := store.Has(ctx, n); err != nil || !ok {
 					return false

@@ -11,6 +11,13 @@ export const PROVIDERS = [
   { key: "apple", name: "Apple Music", fields: [["apple.team_id", "Team ID"], ["apple.key_id", "Key ID"], ["apple.private_key", ".p8 key"]] },
 ] as const;
 
+export const APPLE_WEB_FLAG = "apple.web_token_enabled";
+export const APPLE_WEB_NOTE = "Uses Apple's web player without developer credentials. Experimental: depends on Apple's website and may stop working without notice.";
+
+export function providerFields(p: (typeof PROVIDERS)[number], values: Record<string, string>): readonly (readonly [string, string])[] {
+  return p.key === "apple" && values[APPLE_WEB_FLAG] === "true" ? [[APPLE_WEB_FLAG, "Experimental web mode"]] : p.fields;
+}
+
 export function Connections() {
   return (
     <>
@@ -30,58 +37,93 @@ function Providers() {
   return (
     <>
       {PROVIDERS.map((p) => (
-        <Provider key={p.key} name={p.name} fields={p.fields.map(([n, l]) => ({ name: n, label: l, meta: meta(n) }))} onSaved={secrets.reload} />
+        <Provider key={p.key} name={p.name} apple={p.key === "apple"} webMeta={p.key === "apple" ? meta(APPLE_WEB_FLAG) : undefined} fields={p.fields.map(([n, l]) => ({ name: n, label: l, meta: meta(n) }))} onSaved={secrets.reload} />
       ))}
     </>
   );
 }
 
-function Provider({ name, fields, onSaved }: { name: string; fields: { name: string; label: string; meta?: SecretMeta }[]; onSaved: () => void }) {
+function Provider({ name, apple, webMeta, fields, onSaved }: { name: string; apple: boolean; webMeta?: SecretMeta; fields: { name: string; label: string; meta?: SecretMeta }[]; onSaved: () => void }) {
   const ask = usePasswordPrompt();
   const toast = useToast();
   const [values, setValues] = useState<Record<string, string>>({});
-  const connected = fields.every((f) => f.meta?.set);
-  const changed = Object.values(values).some(Boolean);
+  const [webMode, setWebMode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const connected = !!webMeta?.set || fields.every((f) => f.meta?.set);
+  const changed = webMode || Object.values(values).some(Boolean);
+
+  const enableWeb = async () => {
+    const check = await endpoints.checkConnectionWith("apple", { [APPLE_WEB_FLAG]: "true" });
+    if (!check.ok) {
+      toast({ text: "Apple's experimental connection is unavailable. Try again later or use developer credentials." });
+      return false;
+    }
+    await withStepUp(() => endpoints.setSecret(APPLE_WEB_FLAG, "true"), ask);
+    return true;
+  };
+  const changeMode = async (enabled: boolean) => {
+    setBusy(true);
+    try {
+      if (enabled) { if (!(await enableWeb())) return; }
+      else await withStepUp(() => endpoints.deleteSecret(APPLE_WEB_FLAG), ask);
+      setWebMode(false);
+      onSaved();
+    } catch { toast({ text: "Couldn't change Apple Music mode." }); }
+    finally { setBusy(false); }
+  };
 
   const save = async () => {
+    setBusy(true);
     try {
-      for (const [k, v] of Object.entries(values)) if (v) await withStepUp(() => endpoints.setSecret(k, v), ask);
+      if (apple && webMode) {
+        if (!(await enableWeb())) return;
+      } else {
+        for (const [k, v] of Object.entries(values)) if (v) await withStepUp(() => endpoints.setSecret(k, v), ask);
+      }
       setValues({});
       toast({ text: `${name} saved` });
       onSaved();
     } catch {
       toast({ text: `Couldn't save ${name}.` });
-    }
+    } finally { setBusy(false); }
   };
   const remove = async () => {
+    setBusy(true);
     try {
       for (const f of fields) if (f.meta?.set) await withStepUp(() => endpoints.deleteSecret(f.name), ask);
+      if (webMeta?.set) await withStepUp(() => endpoints.deleteSecret(APPLE_WEB_FLAG), ask);
+      setWebMode(false);
       onSaved();
     } catch { toast({ text: `Couldn't remove ${name}.` }); }
+    finally { setBusy(false); }
   };
 
   if (connected) {
     return (
       <Group title={name}>
-        <SettingRow label="Status"><Status ok label="Connected" /></SettingRow>
-        <ActionRow danger onClick={remove}>Remove</ActionRow>
+        <SettingRow label="Status"><Status ok label={webMeta?.set ? "Experimental web mode enabled" : "Connected"} /></SettingRow>
+        {apple && <SettingRow label="Experimental web mode"><Switch label="Experimental web mode" checked={!!webMeta?.set} disabled={busy} onChange={changeMode} /></SettingRow>}
+        {webMeta?.set && <div className="row-setting row-note"><span className="faint">{APPLE_WEB_NOTE}</span></div>}
+        <ActionRow danger disabled={busy} onClick={remove}>Remove</ActionRow>
       </Group>
     );
   }
   return (
     <Group title={name}>
-      {fields.map((f) => {
+      {apple && <SettingRow label="Experimental web mode"><Switch label="Experimental web mode" checked={webMode} disabled={busy} onChange={setWebMode} /></SettingRow>}
+      {apple && webMode && <div className="row-setting row-note"><span className="faint">{APPLE_WEB_NOTE}</span></div>}
+      {(!webMode ? fields : []).map((f) => {
         const placeholder = f.meta?.set ? `Set · ends ${f.meta.hint || "…"}` : f.name === "musicbrainz.contact" ? "Email or site URL" : "";
         const set = (v: string) => setValues({ ...values, [f.name]: v });
         return (
           <SettingRow key={f.name} label={f.label}>
             {f.name === "apple.private_key"
               ? <KeyFile label={f.label} hint={placeholder} onRead={set} />
-              : <input className="input row-input" aria-label={f.label} type={f.name === "musicbrainz.contact" ? "text" : "password"} autoComplete="off" placeholder={placeholder} value={values[f.name] || ""} onChange={(e) => set(e.target.value)} />}
+              : <input className="input row-input" aria-label={f.label} disabled={busy} type={f.name === "musicbrainz.contact" ? "text" : "password"} autoComplete="off" placeholder={placeholder} value={values[f.name] || ""} onChange={(e) => set(e.target.value)} />}
           </SettingRow>
         );
       })}
-      <ActionRow disabled={!changed} onClick={save}>Connect</ActionRow>
+      <ActionRow disabled={busy || !changed} onClick={save}>{busy ? "Connecting…" : "Connect"}</ActionRow>
     </Group>
   );
 }

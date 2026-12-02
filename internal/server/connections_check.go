@@ -108,6 +108,12 @@ func tryProvider(name string, v map[string]string) (providers.Provider, error) {
 		}
 		return spotify.New(spotify.Config{Credentials: func(context.Context) (string, string, error) { return id, sec, nil }})
 	case providers.AppleMusic:
+		if flag := v[apple.WebTokenSetting]; flag != "" {
+			if flag != "true" {
+				return nil, errors.New("invalid Apple web-token flag")
+			}
+			return apple.New(apple.Config{WebTokenEnabled: func(context.Context) (bool, error) { return true, nil }})
+		}
 		team, err := get("apple.team_id")
 		if err != nil {
 			return nil, err

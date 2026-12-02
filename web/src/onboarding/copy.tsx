@@ -56,7 +56,7 @@ const COPY = {
   "connections.err.rejected": "{service} didn't accept these details.",
   "connections.err.rejected.musicbrainz": "MusicBrainz rejected this contact. Please try a different one.",
   "connections.err.rejected.spotify": "Spotify didn't accept this Client ID and secret pair. Double-check that they're correct.",
-  "connections.err.rejected.apple": "Apple didn't accept this key. Check that your Team ID and Key ID belong to this .p8 file, and that the key has MusicKit turned on.",
+  "connections.err.rejected.apple": "Apple didn't accept this connection. For developer credentials, check that the IDs belong to your MusicKit .p8 key. Experimental web mode may be temporarily unavailable.",
   "connections.err.rate_limited": "{service} is getting too many requests right now. Wait a minute, then try again.",
   "connections.err.timeout": "{server} didn't answer in time. Check that this service is online, then try again.",
   "connections.err.network": "Your browser couldn't reach Younithm to run the check. Check that the server is still running, then try again.",

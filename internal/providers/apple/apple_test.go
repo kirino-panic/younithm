@@ -44,6 +44,9 @@ func setup(t *testing.T, api http.HandlerFunc) *env {
 	e := &env{key: key}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&e.calls, 1)
+		if r.Header.Get("Origin") != "" {
+			t.Error("developer mode sent web-player Origin")
+		}
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		hdr, claims, err := VerifyToken(tok, &key.PublicKey)
 		if err != nil || hdr["kid"] != "KEY123" || hdr["alg"] != "ES256" || claims["iss"] != "TEAM456" {
@@ -102,7 +105,7 @@ func TestParsePrivateKeyAcceptsPastedForms(t *testing.T) {
 func TestSearchMapsSongWithRelationships(t *testing.T) {
 	e := setup(t, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if r.URL.Path != "/catalog/us/search" || q.Get("types") != "songs" || q.Get("term") != "The Band Great Song" || q.Get("include") != "albums,artists" {
+		if r.URL.Path != "/catalog/us/search" || q.Get("types") != "songs" || q.Get("term") != "The Band Great Song" || q.Get("include[songs]") != "albums,artists" {
 			t.Errorf("unexpected %s", r.URL)
 		}
 		w.Write([]byte(`{"results":{"songs":{"data":[` + songJSON + `]}}}`))

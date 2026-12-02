@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { endpoints, ApiError, withStepUp } from "../api";
-import { PROVIDERS } from "../admin/Connections";
+import { PROVIDERS, providerFields } from "../admin/Connections";
 import { t } from "./copy";
 import { failures } from "./failures";
 import type { FileCheck } from "./fileCheck";
@@ -85,7 +85,7 @@ export async function commitDraft(d: Draft, ask: () => Promise<string | null>, s
   for (const p of PROVIDERS) {
     if (!d.verified.includes(p.key)) continue;
     jobs.push({ id: `conn:${p.key}`, label: p.name, kind: "ready.connection", run: async () => {
-      for (const [n] of p.fields) await step(() => endpoints.setSecret(n, d.values[n].trim()));
+      for (const [n] of providerFields(p, d.values)) await step(() => endpoints.setSecret(n, d.values[n].trim()));
     } });
   }
   jobs.push({ id: "scrobbling", label: t("ready.task.scrobbling"), kind: "ready.scrobbling", run: async () => {

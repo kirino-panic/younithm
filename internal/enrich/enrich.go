@@ -48,7 +48,8 @@ type Options struct {
 	// undoable). Pairs marked ReasonBarcodeVariant are merged through it.
 	// Nil leaves them flagged.
 	Merge func(ctx context.Context, kind string, from, into int64) error
-	// AppleConnected reports whether Apple Music's keys are set. Without them
+	// AppleConnected reports whether Apple Music has developer credentials or
+	// experimental web mode enabled. Without either,
 	// retired Apple ids aren't offered for review (nothing could be linked).
 	// Nil counts as connected.
 	AppleConnected func(ctx context.Context) bool
