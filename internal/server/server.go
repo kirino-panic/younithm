@@ -32,6 +32,8 @@ import (
 	"younithm/internal/ratelimit"
 	"younithm/internal/secrets"
 	"younithm/internal/sitesettings"
+	"younithm/internal/social"
+	"younithm/internal/social/card"
 	"younithm/internal/stats"
 	"younithm/internal/version"
 	"younithm/web"
@@ -413,11 +415,34 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 
 	nm.Mount(r, auth.RequireSession)
 	nm.MountLanguages(r, auth.RequireSession, enr.NamesNow) // names in the preferred languages
+	st := stats.New(pools.Read).WithNames(nm)
+	// Social: flashbacks posted to Bluesky, now-playing in Bluesky and
+	// Fediverse profiles.
+	card.AddFontDir(filepath.Join(filepath.Dir(pools.Path), "fonts")) // fonts for scripts Inter lacks
+	soc, err := social.New(o.bg, social.Deps{
+		Read: pools.Read, Write: pools.Write, Secrets: store, Site: site, NowPlaying: ing.NowPlaying(),
+		Recap: st.Recap, Local: r, BasePath: config.BasePath(),
+		LastPlayed: func(ctx context.Context) (*social.Song, error) {
+			artist, primary, title, album, ok, err := st.LastPlayed(ctx)
+			if !ok || err != nil {
+				return nil, err
+			}
+			if primary == "" {
+				primary = artist
+			}
+			return &social.Song{Artist: primary, Artists: artist, Title: title, Album: album}, nil
+		},
+		PrimaryArtist: st.PrimaryArtist,
+	})
+	if err != nil {
+		panic("server: social: " + err.Error())
+	}
+	soc.Mount(r, auth.RequireSession, auth.RequireStepUp)
+	go soc.Run(o.bg)
 	r.Route("/api/v1", func(r chi.Router) {
 		ing.MountAPI(r)
 		imp.Mount(r)                           // admin import jobs
 		backfill.Mount(r, auth.RequireSession) // identity backfill
-		st := stats.New(pools.Read).WithNames(nm)
 		st.Mount(r, stats.Gates{
 			Recent: public("recent"), Top: public("top"), Stats: public("stats"), Recap: public("recap"),
 		})

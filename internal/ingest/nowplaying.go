@@ -196,3 +196,7 @@ func (n *NowPlaying) notify() {
 		}
 	}
 }
+
+// NowPlaying is the handler's now-playing store, for code that follows it
+// (profile updaters).
+func (h *Handler) NowPlaying() *NowPlaying { return h.np }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { NavLink, Outlet, useNavigate, useOutletContext } from "react-router-dom";
-import { CheckCheck, LogOut, Plug, Settings as SettingsIcon, Upload, X } from "lucide-react";
+import { AtSign, CheckCheck, LogOut, Plug, Settings as SettingsIcon, Upload, X } from "lucide-react";
 import { endpoints } from "../api";
 import { useSession } from "../session";
 import { useData, useEscape, useTitle } from "../ui";
@@ -20,6 +20,7 @@ export function AdminLayout({ closeTo }: { closeTo: string }) {
     { to: "imports", label: "Imports", icon: Upload },
     ...(pending ? [{ to: "review", label: "Review", icon: CheckCheck, count: pending }] : []),
     { to: "connections", label: "Connections", icon: Plug },
+    { to: "social", label: "Social", icon: AtSign },
   ];
   return (
     <>

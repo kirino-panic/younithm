@@ -3,9 +3,14 @@ package stats
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -384,4 +389,63 @@ func (c *recapCache) get(ctx context.Context, h *Handler, key string, build func
 	}
 	c.mu.Unlock()
 	return v, nil
+}
+
+// Recap returns the recap JSON GET /stats/recap gives for period ("week",
+// "month" or "year") around at, in loc, without the visibility gate. Social
+// posts draw their cards from it.
+func (h *Handler) Recap(ctx context.Context, period, at string, loc *time.Location) ([]byte, error) {
+	q := url.Values{"period": {period}, "at": {at}, "tz": {loc.String()}}
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/recap?"+q.Encode(), nil)
+	rec := httptest.NewRecorder()
+	h.recap(rec, req)
+	if rec.Code != http.StatusOK {
+		return nil, fmt.Errorf("stats: recap: HTTP %d: %s", rec.Code, strings.TrimSpace(rec.Body.String()))
+	}
+	return rec.Body.Bytes(), nil
+}
+
+// PrimaryArtist is the first artist credited on a library track, by the
+// name shown for it; "" when it has no credits.
+func (h *Handler) PrimaryArtist(ctx context.Context, recordingID int64) (string, error) {
+	cs, err := h.credits(ctx, recordingCredits, recordingID)
+	if err != nil || len(cs) == 0 {
+		return "", err
+	}
+	if cs[0].CreditedName != "" {
+		return cs[0].CreditedName, nil
+	}
+	return h.disp(ctx, names.Artist, cs[0].ID, cs[0].Name), nil
+}
+
+// LastPlayed is the newest scrobble as the Recent list shows it (preferred
+// names applied), and its primary artist ("" when unmatched); ok is false
+// when there is none.
+func (h *Handler) LastPlayed(ctx context.Context) (artist, primary, title, album string, ok bool, err error) {
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/recent?limit=1", nil)
+	rec := httptest.NewRecorder()
+	h.recent(rec, req)
+	if rec.Code != http.StatusOK {
+		return "", "", "", "", false, fmt.Errorf("stats: recent: HTTP %d: %s", rec.Code, strings.TrimSpace(rec.Body.String()))
+	}
+	var out struct {
+		Items []recentItem `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		return "", "", "", "", false, err
+	}
+	if len(out.Items) == 0 {
+		return "", "", "", "", false, nil
+	}
+	it := out.Items[0]
+	if it.Album != nil {
+		album = *it.Album
+	}
+	if len(it.Artists) > 0 {
+		primary = it.Artists[0].Name
+		if it.Artists[0].CreditedName != "" {
+			primary = it.Artists[0].CreditedName
+		}
+	}
+	return it.Artist, primary, it.Title, album, true, nil
 }

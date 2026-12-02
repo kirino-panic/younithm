@@ -205,3 +205,21 @@ func TestChartAllSpansUserYears(t *testing.T) {
 		t.Fatalf("all %+v", a.Chart.All)
 	}
 }
+
+func TestPrimaryArtistAndLastPlayed(t *testing.T) {
+	_, d := setup(t)
+	seed(t, d)
+	exec(t, d, `INSERT INTO artist(id,name) VALUES (2,'Guest')`)
+	exec(t, d, `INSERT INTO recording(id,title) VALUES (2,'Feature')`)
+	exec(t, d, `INSERT INTO recording_artist(recording_id,artist_id,position,join_phrase) VALUES (2,2,0,' & '),(2,1,1,NULL)`)
+	exec(t, d, `INSERT INTO scrobble(played_at,recording_id,raw_artist,raw_title) VALUES ('2099-01-01T00:00:00.000Z',2,'x','y')`)
+	h := New(d)
+	ctx := t.Context()
+	if a, err := h.PrimaryArtist(ctx, 2); err != nil || a != "Guest" {
+		t.Fatalf("primary = %q, %v", a, err)
+	}
+	artist, primary, title, _, ok, err := h.LastPlayed(ctx)
+	if err != nil || !ok || primary != "Guest" || title != "Feature" || artist == "Guest" {
+		t.Fatalf("last = %q %q %q %v %v", artist, primary, title, ok, err)
+	}
+}

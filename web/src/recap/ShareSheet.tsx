@@ -12,15 +12,15 @@ import { drawGrid, GRID_SIZES, type GridCaptions, type GridKind, type GridOpts }
 type Mode = "cards" | "grid";
 const CAPTIONS: { value: GridCaptions; label: string }[] = [{ value: "none", label: "None" }, { value: "tiles", label: "On tiles" }, { value: "list", label: "List" }];
 
-type Style = "theme" | "dark" | "light";
-const STYLES: { value: Style; label: string }[] = [{ value: "theme", label: "Theme" }, { value: "dark", label: "Dark" }, { value: "light", label: "Light" }];
+export type Style = "theme" | "dark" | "light";
+export const STYLES: { value: Style; label: string }[] = [{ value: "theme", label: "Theme" }, { value: "dark", label: "Dark" }, { value: "light", label: "Light" }];
 
 const DARK = { bg: "#121115", bg2: "#26212d", fg: "#ffffff" };
 const LIGHT = { bg: "#f7f5f0", bg2: "#e9e3da", fg: "#141414" };
 
 // image: the theme's background image as two colours, null while unknown or
 // when it can't be read; the Dark style stands in then.
-function palette(style: Style, th: Theme, accent: string, image: [string, string] | null): Palette {
+export function palette(style: Style, th: Theme, accent: string, image: [string, string] | null): Palette {
   const dark = { ...DARK, accent };
   if (style === "light") return readable(LIGHT.bg, LIGHT.bg2, accent, { ...LIGHT, accent });
   if (style === "dark") return readable(DARK.bg, DARK.bg2, accent, dark);
@@ -32,7 +32,7 @@ function palette(style: Style, th: Theme, accent: string, image: [string, string
 }
 
 // The theme's image background as gradient colours, once read.
-function useImageColors(th: Theme) {
+export function useImageColors(th: Theme) {
   const src = th.bg.kind === "image" ? th.bg.image : "";
   const [got, setGot] = useState<{ key: string; colors: [string, string] | null } | null>(null);
   const key = `${src}|${th.bg.dim}`;

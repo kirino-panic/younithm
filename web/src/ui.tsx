@@ -58,10 +58,16 @@ export function SettingRow({ label, children }: { label: ReactNode; children: Re
 
 // A titled group of rows, as in iOS Settings.
 // tip is the header's full text, shown on hover when it is cut short.
-export function Group({ title, tip, action, children }: { title?: ReactNode; tip?: string; action?: ReactNode; children: ReactNode }) {
+// info sits beside the title, outside its clipping, so a tip can open.
+export function Group({ title, tip, info, action, children }: { title?: ReactNode; tip?: string; info?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="group">
-      {(title || action) && <div className="group-head"><h3 className="group-title" title={tip}>{title}</h3>{action}</div>}
+      {(title || action) && (
+        <div className="group-head">
+          <span className="group-title-wrap"><h3 className="group-title" title={tip}>{title}</h3>{info}</span>
+          {action}
+        </div>
+      )}
       <div className="group-list">{children}</div>
     </section>
   );

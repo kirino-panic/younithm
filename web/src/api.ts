@@ -81,6 +81,29 @@ export interface DebugState {
 
 export interface Profile { display_name: string; avatar: string }
 
+export interface SocialPalette { bg: string; bg2: string; fg: string; accent: string }
+export interface SocialIdle { custom: boolean; template: string }
+export interface SocialConfig {
+  site: string; show_url: boolean; tz: string; style: "theme" | "dark" | "light"; palette: SocialPalette;
+  bluesky: {
+    handle: string; pds: string; now_playing: boolean; template: string; idle: SocialIdle; flashbacks: boolean; periods: string[];
+    image: "grid" | "cards"; grid: { kind: "albums" | "artists"; size: number; captions: "none" | "tiles" | "list" }; cards: string[]; text: string; hour: number;
+  };
+  fediverse: { instance: string; account: string; now_playing: boolean; template: string; idle: SocialIdle };
+}
+export interface SocialSlot { period: string; label: string; due: string }
+export interface SocialPost { period: string; label: string; url: string; at: string }
+export interface SocialPreviewPost {
+  period: string; label: string; text: string; link?: string; alt: string; width: number; height: number;
+  handle: string; name?: string; avatar?: string;
+}
+export interface SocialStatus {
+  config: SocialConfig;
+  bluesky: { connected: boolean; handle?: string; no_spot: boolean; error?: string; post_error?: string; last_post?: SocialPost; next: SocialSlot[]; latest: SocialSlot[] };
+  fediverse: { connected: boolean; account?: string; no_spot: boolean; error?: string };
+}
+
+
 export interface Me {
   authenticated: boolean;
   username?: string;
@@ -301,6 +324,14 @@ export const endpoints = {
   undoImport: (id: number) => api.post<{ removed: number }>(`/api/v1/admin/imports/${id}/undo`),
 
   secrets: () => api.get<{ secrets: SecretMeta[] }>("/api/v1/admin/secrets"),
+  social: () => api.get<SocialStatus>("/api/v1/admin/social"),
+  setSocial: (c: SocialConfig) => api.put<SocialStatus>("/api/v1/admin/social", c),
+  connectBluesky: (handle: string, app_password: string, pds: string) => api.post<SocialStatus>("/api/v1/admin/social/bluesky", { handle, app_password, pds }),
+  disconnectBluesky: () => api.del<SocialStatus>("/api/v1/admin/social/bluesky"),
+  connectFediverse: (instance: string, token: string) => api.post<SocialStatus>("/api/v1/admin/social/fediverse", { instance, token }),
+  disconnectFediverse: () => api.del<SocialStatus>("/api/v1/admin/social/fediverse"),
+  previewPost: (q: Record<string, string>) => api.get<SocialPreviewPost>(`/api/v1/admin/social/preview/post?${new URLSearchParams(q)}`),
+  postFlashback: (period: string) => api.post<{ post: SocialPost; status: SocialStatus }>("/api/v1/admin/social/post", { period }),
   setSecret: (name: string, value: string) => api.put(`/api/v1/admin/secrets/${name}`, { value }),
   deleteSecret: (name: string) => api.del(`/api/v1/admin/secrets/${name}`),
   // Tries these details against the service without storing them.
