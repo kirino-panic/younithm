@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { endpoints, reauth, setCsrf, ApiError } from "../api";
 import { useSession } from "../session";
 import { Frame, SimBadge, StepError } from "../onboarding/Frame";
-import { Group, SettingRow } from "../ui";
+import { Group, SettingRow, useTitle } from "../ui";
 import { T, t, type CopyKey } from "../onboarding/copy";
 import { ACCOUNT_FAILURES, failures } from "../onboarding/failures";
 
@@ -13,6 +13,7 @@ const MESSAGES: Record<string, string> = {
 };
 
 export function Login() {
+  useTitle("Sign in");
   const { me, signIn } = useSession();
   const nav = useNavigate();
   const [u, setU] = useState("");
@@ -55,6 +56,7 @@ const MAX_PASSWORD = 256;
 type AccountErr = { kind: string; detail?: string };
 
 export function Setup() {
+  useTitle("Set up");
   const { me, refresh } = useSession();
   const nav = useNavigate();
   const [params] = useSearchParams();

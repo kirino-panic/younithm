@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Camera } from "lucide-react";
 import { useSession } from "../session";
 import { endpoints } from "../api";
-import { Cover, Group, SettingRow, Switch, squareAvatar, useData, usePasswordPrompt } from "../ui";
+import { Cover, Group, SettingRow, Switch, squareAvatar, useData, usePasswordPrompt, useTitle } from "../ui";
 import { useConnections } from "./ConnectionsStep";
 import { useHistory } from "./HistoryStep";
 import { importProblem } from "./fileCheck";
@@ -22,6 +22,7 @@ import { CopyField, listenBrainzUrl, tokenOk } from "./scrobble";
 interface Nav { simulate: boolean; at: number; onSkip?: () => void; onBack?: () => void; onNext: () => void }
 
 export function Welcome() {
+  useTitle("Welcome");
   const [params, setParams] = useSearchParams();
   const simulate = params.get("simulate") === "1";
   const status = useData(() => (simulate ? Promise.resolve({ done: false }) : endpoints.onboarding()), [simulate]);

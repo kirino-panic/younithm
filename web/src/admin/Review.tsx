@@ -59,7 +59,7 @@ export function Review() {
   };
 
   // Refetches the pages shown. A merge changes other pairs too: those naming
-  // the track merged away go, and those naming the kept one have new details.
+  // the entry merged away go, and those naming the kept one have new details.
   const refreshPairs = useCallback(async () => {
     const seq = ++pairsSeq.current;
     const end = pairsNextRef.current ?? Infinity;
@@ -78,18 +78,18 @@ export function Review() {
   const shift = useShiftHeld();
 
   // Merge or keep apart, with an undo that brings the pair back. A merge
-  // keeps the top track (a), or the one below it when asked.
+  // keeps the top entry (a), or the one below it when asked.
   const decidePair = useCallback(async (p: MergePair, merge: boolean, below = false) => {
     try {
       const [from, into] = below ? [p.a.id, p.b.id] : [p.b.id, p.a.id];
       const res = merge
-        ? await endpoints.merge("recording", from, into)
-        : await endpoints.keepApart("recording", p.a.id, p.b.id);
+        ? await endpoints.merge(p.kind, from, into)
+        : await endpoints.keepApart(p.kind, p.a.id, p.b.id);
       // Drop the cards this settles now; the refetch brings the rest up to date.
       pairsSeq.current++;
       const gone = merge ? from : null;
-      setPairs((cur) => cur?.filter((x) => x.id !== p.id && x.a.id !== gone && x.b.id !== gone) || null);
-      if (gone !== null) {
+      setPairs((cur) => cur?.filter((x) => x.id !== p.id && !(x.kind === p.kind && (x.a.id === gone || x.b.id === gone))) || null);
+      if (gone !== null && p.kind === "recording") {
         setItems((cur) => cur?.filter((i) => i.recording_id !== gone) || null);
         setEquivalents((cur) => cur?.filter((i) => i.recording_id !== gone) || null);
       }
@@ -203,12 +203,14 @@ function useShiftHeld() {
   return held;
 }
 
-// Two tracks that may be one song: each with its albums, length and plays.
+// Two tracks that may be one song, each with its albums, length and plays;
+// or two albums that may be one, each with its artists, date and tracks.
 function PairCard({ pair, shift, decide }: { pair: MergePair; shift: boolean; decide: (p: MergePair, merge: boolean, below?: boolean) => Promise<void> }) {
+  const Row = pair.kind === "release" ? AlbumRow : PairRow;
   return (
     <Group>
-      <PairRow side={pair.a} />
-      <PairRow side={pair.b} />
+      <Row side={pair.a} />
+      <Row side={pair.b} />
       <Actions>
         <button className="btn" onClick={() => decide(pair, false)}>Keep apart</button>
         {/* Wide enough for either label, so Keep apart doesn't move. */}
@@ -249,6 +251,31 @@ function EquivalentCard({ item, decide }: { item: EquivalentItem; decide: Decide
 function PairRow({ side }: { side: PairSide }) {
   return <TrackHead title={side.title} image={side.image} durationMs={side.duration_ms} plays={side.plays}
     artist={side.artists} albums={side.albums} links={side.links} />;
+}
+
+// An album of a Duplicates pair, laid out as a track is: cover, what tells it
+// apart (year, tracks, plays), album artists, and the catalogues it holds.
+function AlbumRow({ side }: { side: PairSide }) {
+  const held = new Set(side.links.map((l) => l.provider));
+  const upcs = side.links.filter((l) => l.provider === "upc").map((l) => l.id);
+  const tracks = side.tracks || 0;
+  const head = ["Album", side.date?.slice(0, 4), `${fmtNum(tracks)} ${tracks === 1 ? "track" : "tracks"}`,
+    `${fmtNum(side.plays)} ${side.plays === 1 ? "play" : "plays"}`].filter(Boolean).join(" · ");
+  return (
+    <div className="row-setting" style={{ alignItems: "flex-start", paddingTop: 12, paddingBottom: 12, gap: 12 }}>
+      <Cover name={side.title} src={side.image} size={48} />
+      <span className="list-main" style={{ gap: 3 }}>
+        <span className="list-title">{side.title}<span className="faint num" style={{ fontWeight: 400 }}> {head}</span></span>
+        {side.artists
+          ? <span className="list-sub truncate" title={side.artists}>{side.artists}</span>
+          : <span className="list-sub faint">No album artist</span>}
+        <span style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+          {CATALOGUES.filter((p) => held.has(p)).map((p) => <Badge key={p} tone="success">{PROVIDER[p]}</Badge>)}
+          {upcs.slice(0, 2).map((u) => <Badge key={u}>{u}</Badge>)}
+        </span>
+      </span>
+    </div>
+  );
 }
 
 // A track of the library as both Duplicates and Matches show it: cover,

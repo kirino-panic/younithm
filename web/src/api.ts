@@ -153,8 +153,9 @@ export interface ScrobbleEditBody {
   new_release?: string;
 }
 export interface EditResult { edit_id: number; summary: string; changes: number }
-export interface PairSide { id: number; title: string; artists: string; albums: { title: string; plays: number }[]; duration_ms?: number; plays: number; image?: string; links: { provider: string; id: string }[] }
-export interface MergePair { id: number; reason: string; a: PairSide; b: PairSide }
+// A track, or an album (kind "release": tracks and date instead of albums).
+export interface PairSide { id: number; title: string; artists: string; albums: { title: string; plays: number }[]; duration_ms?: number; plays: number; image?: string; links: { provider: string; id: string }[]; tracks?: number; date?: string }
+export interface MergePair { id: number; kind: "recording" | "release"; reason: string; a: PairSide; b: PairSide }
 
 export interface ReviewItem {
   recording_id: number; title: string; artist: string; album: string | null; duration_ms: number | null;

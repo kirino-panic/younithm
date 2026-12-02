@@ -134,6 +134,11 @@ func (m *Manager) Run(ctx context.Context) {
 			m.namesDue.Store(false)
 			m.lastNames = m.o.Now()
 			m.autoMerge(ctx) // flags from before a rule existed, or whose proof arrived later
+			if n, err := m.flagSameTitleAlbums(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("enrich: same-title albums: %v", err)
+			} else if n > 0 {
+				log.Printf("enrich: flagged %d same-title album pairs", n)
+			}
 			m.matchListenAlbums(ctx)
 			if filled, err := m.fillTrackPositions(ctx); err != nil && ctx.Err() == nil {
 				log.Printf("enrich: track numbers: %v", err)
@@ -1169,9 +1174,11 @@ WHERE entity_type='recording' AND status='candidate'`).Scan(&cand); err != nil {
 	}
 	out["equivalents_pending"] = eq
 	out["review_pending"] = cand + eq
-	var pairs int64 // tracks flagged as maybe one song, for a person
+	var pairs int64 // tracks or albums flagged as maybe one, for a person
 	if err := m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM merge_candidate c
-JOIN recording a ON a.id = c.entity_id JOIN recording b ON b.id = c.other_id WHERE c.kind = 'recording'`).Scan(&pairs); err != nil {
+LEFT JOIN recording ra ON c.kind = 'recording' AND ra.id = c.entity_id LEFT JOIN recording rb ON c.kind = 'recording' AND rb.id = c.other_id
+LEFT JOIN release la ON c.kind = 'release' AND la.id = c.entity_id LEFT JOIN release lb ON c.kind = 'release' AND lb.id = c.other_id
+WHERE (ra.id IS NOT NULL AND rb.id IS NOT NULL) OR (la.id IS NOT NULL AND lb.id IS NOT NULL)`).Scan(&pairs); err != nil {
 		return nil, err
 	}
 	out["pairs_pending"] = pairs

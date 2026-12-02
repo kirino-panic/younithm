@@ -3,7 +3,7 @@ import { NavLink, Outlet, useNavigate, useOutletContext } from "react-router-dom
 import { CheckCheck, LogOut, Plug, Settings as SettingsIcon, Upload, X } from "lucide-react";
 import { endpoints } from "../api";
 import { useSession } from "../session";
-import { useData, useEscape } from "../ui";
+import { useData, useEscape, useTitle } from "../ui";
 
 // The admin area, a window over the site. closeTo is the page behind it.
 export function AdminLayout({ closeTo }: { closeTo: string }) {
@@ -50,6 +50,7 @@ export function AdminLayout({ closeTo }: { closeTo: string }) {
 }
 
 export function AdminHead({ title, children }: { title: string; children?: React.ReactNode }) {
+  useTitle(title);
   return <div className="admin-head"><h1>{title}</h1>{children && <div style={{ display: "flex", gap: 8 }}>{children}</div>}</div>;
 }
 

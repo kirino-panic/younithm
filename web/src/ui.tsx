@@ -273,3 +273,29 @@ export function squareAvatar(file: File): Promise<string> {
     img.src = url;
   });
 }
+
+// The tab's title: the innermost page that names itself wins (the admin area
+// over the site page behind it), and the site's own name when none does.
+const SITE = "Younithm";
+const titles: { text: string }[] = [];
+const showTitle = () => {
+  const top = titles[titles.length - 1];
+  document.title = top ? `${top.text} · ${SITE}` : SITE;
+};
+export function useTitle(text?: string | null) {
+  const entry = useRef<{ text: string } | null>(null);
+  useEffect(() => {
+    if (!text) return;
+    // A page keeps its place when its title changes, so the site page behind
+    // the admin area never comes back on top while that is open.
+    if (entry.current) entry.current.text = text;
+    else titles.push(entry.current = { text });
+    showTitle();
+  }, [text]);
+  useEffect(() => () => {
+    const e = entry.current;
+    if (e) titles.splice(titles.indexOf(e), 1);
+    entry.current = null;
+    showTitle();
+  }, []);
+}

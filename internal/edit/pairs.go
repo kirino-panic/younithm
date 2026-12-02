@@ -10,7 +10,8 @@ import (
 	"younithm/internal/names"
 )
 
-// PairSide is one track of a pair flagged as maybe one song.
+// PairSide is one entry of a pair flagged as maybe one: a track, or an album.
+// Albums lists a track's albums; an album has Tracks and Date instead.
 type PairSide struct {
 	ID         int64        `json:"id"`
 	Title      string       `json:"title"`
@@ -20,6 +21,8 @@ type PairSide struct {
 	Plays      int64        `json:"plays"`
 	Image      string       `json:"image,omitempty"`
 	Links      []HeldID     `json:"links"`
+	Tracks     int64        `json:"tracks,omitempty"`
+	Date       string       `json:"date,omitempty"`
 }
 
 // AlbumPlays is an album the track is on and how many of its plays came from it.
@@ -34,35 +37,41 @@ type HeldID struct {
 	ID       string `json:"id"`
 }
 
-// Pair is a flagged pair of tracks waiting for a person: the older first.
+// Pair is a flagged pair of tracks or albums waiting for a person: the older first.
 type Pair struct {
 	ID     int64    `json:"id"`
+	Kind   string   `json:"kind"`
 	Reason string   `json:"reason"`
 	A      PairSide `json:"a"`
 	B      PairSide `json:"b"`
 }
 
-// ReviewPairs lists flagged track pairs after candidate id after, oldest
-// flag first, with what tells the two apart.
+// pairsFrom are the flags whose two tracks, or two albums, both still exist.
+const pairsFrom = `merge_candidate c
+		LEFT JOIN recording ra ON c.kind = 'recording' AND ra.id = c.entity_id LEFT JOIN recording rb ON c.kind = 'recording' AND rb.id = c.other_id
+		LEFT JOIN release la ON c.kind = 'release' AND la.id = c.entity_id LEFT JOIN release lb ON c.kind = 'release' AND lb.id = c.other_id
+		WHERE ((ra.id IS NOT NULL AND rb.id IS NOT NULL) OR (la.id IS NOT NULL AND lb.id IS NOT NULL))`
+
+// ReviewPairs lists flagged track and album pairs after candidate id after,
+// oldest flag first, with what tells the two apart.
 func ReviewPairs(ctx context.Context, db Querier, after int64, limit int) ([]Pair, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	rows, err := db.QueryContext(ctx, `SELECT c.id, c.reason, c.entity_id, c.other_id FROM merge_candidate c
-		JOIN recording a ON a.id = c.entity_id JOIN recording b ON b.id = c.other_id
-		WHERE c.kind = 'recording' AND c.id > ? ORDER BY c.id LIMIT ?`, after, limit)
+	rows, err := db.QueryContext(ctx, `SELECT c.id, c.kind, c.reason, c.entity_id, c.other_id FROM `+pairsFrom+`
+		AND c.id > ? ORDER BY c.id LIMIT ?`, after, limit)
 	if err != nil {
 		return nil, err
 	}
 	type flag struct {
-		id     int64
-		reason string
-		a, b   int64
+		id           int64
+		kind, reason string
+		a, b         int64
 	}
 	var fs []flag
 	for rows.Next() {
 		var f flag
-		if err := rows.Scan(&f.id, &f.reason, &f.a, &f.b); err != nil {
+		if err := rows.Scan(&f.id, &f.kind, &f.reason, &f.a, &f.b); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -74,25 +83,66 @@ func ReviewPairs(ctx context.Context, db Querier, after int64, limit int) ([]Pai
 	}
 	out := make([]Pair, 0, len(fs))
 	for _, f := range fs {
-		a, err := pairSide(ctx, db, f.a)
+		side := pairSide
+		if f.kind == KindRelease {
+			side = albumSide
+		}
+		a, err := side(ctx, db, f.a)
 		if err != nil {
 			return nil, err
 		}
-		b, err := pairSide(ctx, db, f.b)
+		b, err := side(ctx, db, f.b)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Pair{ID: f.id, Reason: f.reason, A: a, B: b})
+		out = append(out, Pair{ID: f.id, Kind: f.kind, Reason: f.reason, A: a, B: b})
 	}
 	return out, nil
 }
 
-// CountReviewPairs is how many flagged track pairs wait for a person.
+// CountReviewPairs is how many flagged track and album pairs wait for a person.
 func CountReviewPairs(ctx context.Context, db Querier) (int64, error) {
 	var n int64
-	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM merge_candidate c
-		JOIN recording a ON a.id = c.entity_id JOIN recording b ON b.id = c.other_id WHERE c.kind = 'recording'`).Scan(&n)
+	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+pairsFrom).Scan(&n)
 	return n, err
+}
+
+// albumSide is an album of a flagged pair: its album artists, date, tracks,
+// plays, cover and the catalogue ids it holds.
+func albumSide(ctx context.Context, db Querier, id int64) (PairSide, error) {
+	s := PairSide{ID: id, Albums: []AlbumPlays{}}
+	var artists, img, date sql.NullString
+	err := db.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(x.display_name, ''), x.title), `+names.LineSQL(names.Release, "x.id")+`, x.release_date,
+		(SELECT COUNT(*) FROM recording_release rr WHERE rr.release_id = x.id),
+		(SELECT COUNT(*) FROM scrobble s WHERE s.release_id = x.id), `+artwork.ReleaseImage("x")+`
+		FROM release x WHERE x.id = ?`, id).Scan(&s.Title, &artists, &date, &s.Tracks, &s.Plays, &img)
+	if err != nil {
+		return s, err
+	}
+	s.Artists, s.Date = artists.String, date.String
+	if img.String != "" {
+		s.Image = artwork.URL(artwork.KindRelease, id, img.String)
+	}
+	s.Links, err = heldIDs(ctx, db, KindRelease, id)
+	return s, err
+}
+
+func heldIDs(ctx context.Context, db Querier, kind string, id int64) ([]HeldID, error) {
+	rows, err := db.QueryContext(ctx, `SELECT provider, provider_id FROM external_link
+		WHERE entity_type = ? AND entity_id = ? AND status IN ('auto', 'confirmed') ORDER BY provider, provider_id`, kind, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []HeldID{}
+	for rows.Next() {
+		var l HeldID
+		if err := rows.Scan(&l.Provider, &l.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }
 
 func pairSide(ctx context.Context, db Querier, id int64) (PairSide, error) {
@@ -133,21 +183,8 @@ func pairSide(ctx context.Context, db Querier, id int64) (PairSide, error) {
 	if err := rows.Err(); err != nil {
 		return s, err
 	}
-	rows, err = db.QueryContext(ctx, `SELECT provider, provider_id FROM external_link
-		WHERE entity_type = 'recording' AND entity_id = ? AND status IN ('auto', 'confirmed') ORDER BY provider, provider_id`, id)
-	if err != nil {
-		return s, err
-	}
-	defer rows.Close()
-	s.Links = []HeldID{}
-	for rows.Next() {
-		var l HeldID
-		if err := rows.Scan(&l.Provider, &l.ID); err != nil {
-			return s, err
-		}
-		s.Links = append(s.Links, l)
-	}
-	return s, rows.Err()
+	s.Links, err = heldIDs(ctx, db, KindRecording, id)
+	return s, err
 }
 
 // KeepApart records that a and b are two entries: their flag goes, and

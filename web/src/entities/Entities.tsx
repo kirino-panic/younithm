@@ -5,7 +5,7 @@ import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 import { ApiError, endpoints, type ArtistAlbum, type Chart as ChartData, type ChartPoint, type Credit, type LibrarySort, type RecordingPage, type Scrobble } from "../api";
 import { useSession } from "../session";
 import { fmtDate, fmtDay, fmtDuration, fmtNum } from "../format";
-import { Cover, Segmented, useData, useEscape, useToast } from "../ui";
+import { Cover, Segmented, useData, useEscape, useTitle, useToast } from "../ui";
 import { EditPanel } from "../admin/EditPanel";
 import { ScrobbleEditor } from "../admin/ScrobbleEditor";
 import { DeleteDialog, useDeleteScrobble } from "../library/Scrobbles";
@@ -176,6 +176,12 @@ function DropCover({ kind, id, round, onChanged, children }: { kind: "artist" | 
   );
 }
 
+// A tab title for an album or track: its name, then who it's by.
+function withArtists(title: string, artists: Credit[]) {
+  const by = artists.map((a, i) => (a.credited_name || a.name) + (i < artists.length - 1 ? a.join_phrase || ", " : "")).join("");
+  return by ? `${title} · ${by}` : title;
+}
+
 // The header all three pages share: cover, title, one subtitle line, facts, links.
 function Hero({ cover, title, sub, keepSub, note, meta, links, onEdit }: {
   // keepSub holds the subtitle's line open when there is none, so the title stays put.
@@ -221,6 +227,7 @@ const cap = (s?: string | null) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 export function ArtistPage() {
   const { id = "" } = useParams();
   const q = useData(() => endpoints.artist(id), [id]);
+  useTitle(q.data?.name);
   const [editing, setEditing] = useState(false);
   return (
     <Gate q={q}>{(a) => (
@@ -310,6 +317,7 @@ function TrackPages({ artist, sort, query, onTotal }: { artist: number; sort: Li
 export function AlbumPage() {
   const { id = "" } = useParams();
   const q = useData(() => endpoints.release(id), [id]);
+  useTitle(q.data && withArtists(q.data.title, q.data.artists));
   const [editing, setEditing] = useState(false);
   return (
     <Gate q={q}>{(al) => {
@@ -424,6 +432,7 @@ function trackNames(names: { source: string; title: string; artists?: string }[]
 export function TrackPage() {
   const { id = "" } = useParams();
   const q = useData(() => endpoints.recording(id), [id]);
+  useTitle(q.data && withArtists(q.data.title, q.data.artists));
   const { admin } = useSession();
   const history = useData(() => (admin ? endpoints.recordingHistory(id) : Promise.resolve(null)), [id, admin]);
   const [editing, setEditing] = useState(false);

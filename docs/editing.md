@@ -28,7 +28,9 @@ Two versions that share a title, such as a Vocaloid original and its sung releas
 
 ## Duplicates
 
-Review's Duplicates tab lists track pairs flagged as maybe one song: ids hint they are one, but not enough for matching to merge them. Each side shows its albums, length and plays. **Merge** folds the newer (bottom) into the older (top). With Shift held it reads **Merge below** and folds the top into the bottom. **Keep apart** drops the flag and records the pair in `merge_rejection`, so matching never flags or merges it again. Both are undoable. A merge drops every flag naming the track merged away.
+Review's Duplicates tab lists track and album pairs flagged as maybe one: ids hint they are one, but not enough for matching to merge them. A track shows its albums, length and plays; an album shows its album artists, year, tracks and plays. **Merge** folds the newer (bottom) into the older (top). With Shift held it reads **Merge below** and folds the top into the bottom. **Keep apart** drops the flag and records the pair in `merge_rejection`, so matching never flags or merges it again. Both are undoable. A merge drops every flag naming the entry merged away.
+
+Albums with one title (case, spacing and Apple's " - Single" or " - EP" aside) are flagged while matching is idle, unless their album artists share no one or their barcodes share none. A missing album artist or barcode never keeps a pair from being flagged.
 
 ## Delete
 
@@ -86,7 +88,7 @@ Under `/api/v1/admin`.
 | `POST /entities/{kind}/{id}/aliases/remove` | `{name}`; it stays removed |
 | `POST /releases/{id}/apply-artists` | The album's artists onto every track on it |
 | `POST /recordings/{id}/split-release` | `{release_id, artists?}`: that album's version becomes its own track |
-| `GET /merge-pairs` | Track pairs flagged as maybe one song, oldest first (`after_id`) |
+| `GET /merge-pairs` | Track and album pairs flagged as maybe one, oldest first (`after_id`) |
 | `POST /entities/{kind}/{id}/keep-apart` | `{other_id}`: never flag or merge the pair again |
 | `POST /entities/{kind}/{id}/refresh` | Look a recording, or every recording on a release, up again; fills what's missing, like lengths. Not an edit |
 | `PUT /entities/{kind}/{id}/links` | Link a provider URL |

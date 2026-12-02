@@ -1,6 +1,10 @@
 package edit_test
 
-import "testing"
+import (
+	"testing"
+
+	"younithm/internal/edit"
+)
 
 // Keeping a pair apart drops its flag, and no later flag of the pair sticks;
 // undo brings the flag back and lets the pair be flagged again. Merging one
@@ -33,5 +37,37 @@ func TestKeepApartAndMergeClearFlags(t *testing.T) {
 	}
 	if e.count(`SELECT COUNT(*) FROM merge_candidate WHERE entity_id=? OR other_id=?`, r3, r3) != 0 {
 		t.Fatal("a merged-away track kept its flags")
+	}
+}
+
+// Flagged album pairs are listed beside track pairs, oldest flag first, and
+// a merge of one album into the other drops the pair.
+func TestReviewPairsListsAlbums(t *testing.T) {
+	e := newEnv(t)
+	a := e.artist("A")
+	r1, r2 := e.recording("Song", a), e.recording("Song", a)
+	l1, l2 := e.release("Album", "2020-01-01"), e.release("Album", "")
+	e.onRelease(r1, l1, 1)
+	e.onRelease(r2, l2, 1)
+	e.exec(`INSERT INTO release_artist(release_id, artist_id) VALUES (?, ?)`, l1, a)
+	e.exec(`INSERT INTO merge_candidate(kind, entity_id, other_id, reason) VALUES ('release', ?, ?, 'same title'), ('recording', ?, ?, 'same ISRC')`, l1, l2, r1, r2)
+	ps, err := edit.ReviewPairs(ctx, e.db, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 2 || ps[0].Kind != "release" || ps[1].Kind != "recording" {
+		t.Fatalf("pairs = %+v", ps)
+	}
+	if p := ps[0]; p.A.Artists != "A" || p.B.Artists != "" || p.A.Tracks != 1 || p.A.Date != "2020-01-01" {
+		t.Fatalf("album pair = %+v", p)
+	}
+	if n, _ := edit.CountReviewPairs(ctx, e.db); n != 2 {
+		t.Fatalf("count = %d", n)
+	}
+	if _, err := e.ed.Merge(ctx, "a", "release", l2, l1); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := edit.CountReviewPairs(ctx, e.db); n != 1 {
+		t.Fatalf("count after merge = %d", n)
 	}
 }
