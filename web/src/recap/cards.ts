@@ -1,4 +1,4 @@
-// Portrait share images of a recap (1080 × 1920, story size), drawn on a
+// Portrait share images of a flashback (1080 × 1920, story size), drawn on a
 // canvas. Artwork comes from this site's /api/v1/art, so the canvas stays
 // exportable.
 
@@ -8,14 +8,12 @@ import { fmtNum, hue } from "../format";
 export const CARD_W = 1080;
 export const CARD_H = 1920;
 
-export type Variant = "overview" | "minutes" | "artist" | "tracks" | "albums" | "discoveries";
+export type Variant = "overview" | "artist" | "tracks" | "albums";
 export const VARIANTS: { value: Variant; label: string }[] = [
   { value: "overview", label: "Overview" },
-  { value: "minutes", label: "Minutes" },
-  { value: "artist", label: "Top artist" },
-  { value: "tracks", label: "Top tracks" },
-  { value: "albums", label: "Top albums" },
-  { value: "discoveries", label: "Discoveries" },
+  { value: "artist", label: "Artists" },
+  { value: "tracks", label: "Tracks" },
+  { value: "albums", label: "Albums" },
 ];
 
 // The variants a recap has something to show for.
@@ -25,14 +23,13 @@ export function variantsFor(r: Recap): Variant[] {
       case "artist": return r.top.artists.length > 0;
       case "tracks": return r.top.tracks.length > 0;
       case "albums": return r.top.albums.length > 0;
-      case "discoveries": return r.period !== "all_time" && r.discoveries.artists + r.discoveries.tracks > 0;
     }
     return r.totals.plays > 0;
   });
 }
 
 export interface Palette { bg: string; bg2: string; fg: string; accent: string }
-export interface CardOpts { palette: Palette; name: string; link: string; period: string }
+export interface CardOpts { palette: Palette; name: string; avatar: string; link: string; period: string }
 
 // ---------- Images ----------
 
@@ -57,11 +54,10 @@ function load(src?: string): Promise<HTMLImageElement | null> {
 // The artwork each variant draws, loaded before drawing starts.
 function artFor(v: Variant, r: Recap): TopItem[] {
   switch (v) {
-    case "overview": return r.top.artists.slice(0, 4);
-    case "artist": return r.top.artists.slice(0, 5);
+    case "overview": return [r.top.artists[0], r.top.albums[0], r.top.tracks[0]].filter(Boolean);
+    case "artist": return r.top.artists.slice(0, 10);
     case "tracks": return r.top.tracks.slice(0, 1);
     case "albums": return r.top.albums.slice(0, 4);
-    case "discoveries": return r.discoveries.top_artists.slice(0, 3);
   }
   return [];
 }
@@ -81,7 +77,7 @@ type Art = Map<string, HTMLImageElement | null>;
 
 // Draws variant v into canvas at the given scale (1 = full size).
 export async function drawCard(canvas: HTMLCanvasElement, v: Variant, r: Recap, o: CardOpts, scale = 1) {
-  const items = artFor(v, r);
+  const items = [...artFor(v, r), ...(o.avatar ? [me(o)] : [])];
   const [, ...imgs] = await Promise.all([fontsReady(), ...items.map((i) => load(i.image))]);
   const art: Art = new Map(items.map((it, i) => [key(it), imgs[i] as HTMLImageElement | null]));
   canvas.width = Math.round(CARD_W * scale);
@@ -93,11 +89,9 @@ export async function drawCard(canvas: HTMLCanvasElement, v: Variant, r: Recap, 
   header(d, o);
   switch (v) {
     case "overview": overview(d, r); break;
-    case "minutes": minutes(d, r); break;
     case "artist": topArtist(d, r); break;
     case "tracks": topList(d, r.top.tracks, "Top tracks", false); break;
     case "albums": topAlbums(d, r); break;
-    case "discoveries": discoveries(d, r); break;
   }
   footer(d, o);
 }
@@ -172,29 +166,39 @@ class Draw {
   }
 }
 
+// The owner's picture as an item, so it loads and draws like any artwork.
+const me = (o: CardOpts): TopItem => ({ name: o.name, image: o.avatar, plays: 0 });
+
+// "Uni's November 2026", the name stronger; the owner's picture on the right.
 function header(d: Draw, o: CardOpts) {
-  d.text(o.period, PAD, PAD + 44, 40, 600, 0.62, { max: INNER });
+  const size = 80, y = PAD + 44;
+  if (o.avatar) d.cover(me(o), CARD_W - PAD - size, PAD + 30 - size / 2, size, true);
+  let x = PAD, max = INNER - (o.avatar ? size + 32 : 0);
+  if (o.name) {
+    d.c.font = `600 40px ${FONT}`;
+    const who = d.fit(o.name, max / 2) + "\u2019s ";
+    d.text(who, x, y, 40, 600, 1);
+    const w = d.c.measureText(who).width;
+    x += w;
+    max -= w;
+  }
+  d.text(o.period, x, y, 40, 600, 0.62, { max });
 }
 
+// "Younithm" on the left, the site link on the right.
 function footer(d: Draw, o: CardOpts) {
   const y = CARD_H - PAD;
-  d.text(o.name || "Recap", PAD, y, 36, 700, 1, { max: INNER / 2 });
+  d.text("Younithm", PAD, y, 36, 700, 1);
   if (o.link) d.text(o.link, CARD_W - PAD, y, 30, 400, 0.62, { align: "right", max: INNER / 2 });
 }
 
 const plays = (n: number) => `${fmtNum(n)} ${n === 1 ? "play" : "plays"}`;
 const minutesOf = (r: Recap) => r.totals.listened_ms / 60000;
 
-// Change against the previous period, or "" when there is none.
-function change(now: number, before?: number) {
-  if (!before || before < 1) return "";
-  const pct = Math.round(((now - before) / before) * 100);
-  return `${pct > 0 ? "+" : pct < 0 ? "−" : "±"}${Math.abs(pct)}% vs before`;
-}
 
 // A numbered list: rank, title and subtitle, plays on the right.
-function list(d: Draw, items: TopItem[], x: number, y: number, w: number, row = 96, size = 40, withPlays = true) {
-  items.slice(0, 5).forEach((it, i) => {
+function list(d: Draw, items: TopItem[], x: number, y: number, w: number, row = 96, size = 40, withPlays = true, n = 5) {
+  items.slice(0, n).forEach((it, i) => {
     const top = y + i * row;
     d.text(String(i + 1), x, top + size, size, 700, 0.38);
     const tx = x + size * 1.4;
@@ -205,96 +209,114 @@ function list(d: Draw, items: TopItem[], x: number, y: number, w: number, row = 
   });
 }
 
+// Lucide icon paths (24 × 24, stroked).
+const ICONS = {
+  minutes: ["M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0", "M12 6v6l4 2"],
+  plays: ["M6 3 20 12 6 21Z"],
+  artists: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M13 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
+  tracks: ["M9 18V5l12-2v13", "M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0", "M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0"],
+};
+
+function icon(d: Draw, paths: string[], x: number, y: number, size: number) {
+  const c = d.c;
+  c.save();
+  c.translate(x, y);
+  c.scale(size / 24, size / 24);
+  c.strokeStyle = d.p.accent;
+  c.lineWidth = 2;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  paths.forEach((p) => c.stroke(new Path2D(p)));
+  c.restore();
+}
+
+// A tile of artwork with its label and name over a dark fade at the bottom.
+function captioned(d: Draw, it: TopItem, label: string, x: number, y: number, size: number) {
+  d.cover(it, x, y, size);
+  const c = d.c;
+  c.save();
+  c.beginPath();
+  c.roundRect(x, y, size, size, Math.max(8, size * 0.04));
+  c.clip();
+  const g = c.createLinearGradient(0, y + size * 0.3, 0, y + size);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(0,0,0,0.88)");
+  c.fillStyle = g;
+  c.fillRect(x, y, size, size);
+  c.restore();
+  const big = size > 400, pad = big ? 32 : 22;
+  const nameSize = big ? 52 : 34, labelSize = big ? 30 : 24;
+  d.text(it.name, x + pad, y + size - pad, nameSize, 800, 1, { max: size - pad * 2, color: "#fff" });
+  d.text(label, x + pad, y + size - pad - nameSize - 6, labelSize, 500, 0.8, { max: size - pad * 2, color: "#fff" });
+}
+
 function overview(d: Draw, r: Recap) {
-  const y0 = 260;
-  const gap = 24, size = (INNER - gap) / 2;
-  const tops = r.top.artists.slice(0, 4);
-  tops.forEach((it, i) => d.cover(it, PAD + (i % 2) * (size + gap), y0 + Math.floor(i / 2) * (size + gap), size));
-  let y = y0 + (tops.length > 2 ? 2 : 1) * (size + gap) + 40;
-  const half = INNER / 2;
-  d.text("Minutes", PAD, y + 30, 30, 500, 0.62);
-  d.text(fmtNum(minutesOf(r)), PAD, y + 120, 88, 800, 1, { max: half - 20 });
-  d.text("Plays", PAD + half, y + 30, 30, 500, 0.62);
-  d.text(fmtNum(r.totals.plays), PAD + half, y + 120, 88, 800, 1, { max: half - 20 });
-  y += 200;
-  d.text("Top artists", PAD, y, 30, 500, 0.62);
-  d.text("Top tracks", PAD + half, y, 30, 500, 0.62);
-  y += 24;
-  const small = (items: TopItem[], x: number) => items.slice(0, 5).forEach((it, i) => {
-    d.text(`${i + 1}`, x, y + 44 + i * 62, 34, 700, 0.38);
-    d.text(it.name, x + 44, y + 44 + i * 62, 34, 600, 1, { max: half - 70 });
-  });
-  small(r.top.artists, PAD);
-  small(r.top.tracks, PAD + half);
+  // Top artist large; top album and top track stacked beside it.
+  const top = 220, gap = 24, big = (INNER - gap / 2) / 1.5, small = (big - gap) / 2;
+  const [artist] = r.top.artists, [album] = r.top.albums, [track] = r.top.tracks;
+  if (artist) captioned(d, artist, "Top artist", PAD, top, big);
+  if (album) captioned(d, album, "Top album", PAD + big + gap, top, small);
+  if (track) captioned(d, track, "Top track", PAD + big + gap, top + small + gap, small);
+
+  // Plays and minutes. The three sections get equal space between them and
+  // the footer; the right column lines up with Top tracks below.
+  const half = INNER / 2, right = PAD + half + 32;
+  let y = top + big + 96;
+  const stat = (paths: string[], n: number, label: string, x: number) => {
+    icon(d, paths, x, y + 26, 64);
+    d.text(fmtNum(n), x + 96, y + 64, 80, 800, 1, { max: half - 130 });
+    d.text(label, x + 96, y + 112, 32, 500, 0.62);
+  };
+  stat(ICONS.plays, r.totals.plays, "Plays", PAD);
+  stat(ICONS.minutes, minutesOf(r), "Minutes", right);
+
+  // Top five artists and tracks, each with its play count.
+  y += 248;
+  const colW = half - 32;
+  const col = (paths: string[], title: string, items: TopItem[], x: number) => {
+    icon(d, paths, x, y - 34, 40);
+    d.text(title, x + 60, y, 38, 700, 1);
+    items.slice(0, 5).forEach((it, i) => {
+      const ry = y + 80 + i * 104;
+      d.text(String(i + 1), x, ry, 36, 700, 0.38);
+      d.text(it.name, x + 52, ry, 36, 600, 1, { max: colW - 52 });
+      d.text(plays(it.plays), x + 52, ry + 38, 28, 500, 0.62, { max: colW - 52 });
+    });
+  };
+  col(ICONS.artists, "Top artists", r.top.artists, PAD);
+  col(ICONS.tracks, "Top tracks", r.top.tracks, right);
 }
 
-function minutes(d: Draw, r: Recap) {
-  const cy = CARD_H / 2 - 120;
-  const m = minutesOf(r);
-  d.text("Minutes listened", CARD_W / 2, cy - 170, 48, 500, 0.62, { align: "center" });
-  d.text(fmtNum(m), CARD_W / 2, cy + 20, m >= 1e6 ? 170 : 220, 800, 1, { align: "center", max: INNER, color: d.p.accent });
-  const ch = change(m, r.previous_totals ? r.previous_totals.listened_ms / 60000 : undefined);
-  if (ch) d.text(ch, CARD_W / 2, cy + 110, 40, 600, 0.62, { align: "center" });
-  const stats: [string, number][] = [["Plays", r.totals.plays], ["Artists", r.totals.distinct_artists], ["Tracks", r.totals.distinct_tracks]];
-  const col = INNER / 3, y = cy + 360;
-  stats.forEach(([label, n], i) => {
-    const x = PAD + col * i + col / 2;
-    d.text(fmtNum(n), x, y, 72, 800, 1, { align: "center", max: col - 20 });
-    d.text(label, x, y + 56, 32, 500, 0.62, { align: "center" });
-  });
-}
-
+// The top ten: the first large, the rest listed under it.
 function topArtist(d: Draw, r: Recap) {
   const [first, ...rest] = r.top.artists;
-  d.text("Top artist", PAD, 250, 48, 500, 0.62);
-  const size = 640;
-  d.cover(first, (CARD_W - size) / 2, 320, size, true);
-  d.text(first.name, CARD_W / 2, 1080, 84, 800, 1, { align: "center", max: INNER });
-  d.text(plays(first.plays), CARD_W / 2, 1150, 40, 500, 1, { align: "center", color: d.p.accent });
-  if (rest.length) {
-    const y = 1260, size2 = 72;
-    rest.slice(0, 4).forEach((it, i) => {
-      const top = y + i * 104;
-      d.text(String(i + 2), PAD, top + 50, 40, 700, 0.38);
-      d.cover(it, PAD + 60, top, size2, true);
-      d.text(it.name, PAD + 160, top + 50, 40, 600, 1, { max: INNER - 160 - 140 });
-      d.text(fmtNum(it.plays), CARD_W - PAD, top + 50, 34, 500, 0.62, { align: "right" });
-    });
-  }
+  d.text("Top artists", PAD, 250, 48, 500, 0.62);
+  const size = 420;
+  d.cover(first, (CARD_W - size) / 2, 300, size, true);
+  d.text(first.name, CARD_W / 2, 810, 72, 800, 1, { align: "center", max: INNER });
+  d.text(plays(first.plays), CARD_W / 2, 864, 36, 500, 1, { align: "center", color: d.p.accent });
+  rest.slice(0, 9).forEach((it, i) => {
+    const top = 920 + i * 92, size2 = 64;
+    d.text(String(i + 2), PAD, top + 46, 36, 700, 0.38);
+    d.cover(it, PAD + 64, top, size2, true);
+    d.text(it.name, PAD + 156, top + 46, 36, 600, 1, { max: INNER - 156 - 140 });
+    d.text(fmtNum(it.plays), CARD_W - PAD, top + 46, 32, 500, 0.62, { align: "right" });
+  });
 }
 
 function topList(d: Draw, items: TopItem[], title: string, round: boolean) {
   d.text(title, PAD, 250, 48, 500, 0.62);
-  const size = 560;
-  d.cover(items[0], (CARD_W - size) / 2, 320, size, round);
-  list(d, items, PAD, 960, INNER, 132, 48);
+  const size = 380;
+  d.cover(items[0], (CARD_W - size) / 2, 300, size, round);
+  list(d, items, PAD, 730, INNER, 104, 38, true, 10);
 }
 
 function topAlbums(d: Draw, r: Recap) {
   const items = r.top.albums;
   d.text("Top albums", PAD, 250, 48, 500, 0.62);
-  const gap = 24, size = (INNER - gap) / 2;
-  items.slice(0, 4).forEach((it, i) => d.cover(it, PAD + (i % 2) * (size + gap), 300 + Math.floor(i / 2) * (size + gap), size));
-  const rows = items.length > 2 ? 2 : 1;
-  list(d, items, PAD, 300 + rows * (size + gap) + 30, INNER, 104, 40);
+  const gap = 24, size = (INNER - gap * 3) / 4;
+  items.slice(0, 4).forEach((it, i) => d.cover(it, PAD + i * (size + gap), 300, size));
+  list(d, items, PAD, 560, INNER, 116, 40, true, 10);
 }
 
-function discoveries(d: Draw, r: Recap) {
-  const x = r.discoveries;
-  d.text("New to me", PAD, 250, 48, 500, 0.62);
-  d.text(`${fmtNum(x.artists)} ${x.artists === 1 ? "artist" : "artists"}`, PAD, 400, 120, 800, 1, { max: INNER, color: d.p.accent });
-  d.text(`${fmtNum(x.tracks)} ${x.tracks === 1 ? "track" : "tracks"}`, PAD, 520, 96, 800, 1, { max: INNER });
-  const tops = x.top_artists.slice(0, 3);
-  const gap = 32, size = (INNER - gap * 2) / 3;
-  tops.forEach((it, i) => d.cover(it, PAD + i * (size + gap), 620, size, true));
-  const y = tops.length ? 620 + size + 80 : 640;
-  if (x.top_artists.length) {
-    d.text("Top new artists", PAD, y, 32, 500, 0.62);
-    list(d, x.top_artists, PAD, y + 30, INNER, 96, 40);
-  }
-  if (x.top_tracks.length && y + 30 + x.top_artists.length * 96 < CARD_H - 520) {
-    const y2 = y + 30 + Math.min(5, x.top_artists.length) * 96 + 50;
-    d.text("Top new tracks", PAD, y2, 32, 500, 0.62);
-    list(d, x.top_tracks.slice(0, 3), PAD, y2 + 30, INNER, 104, 40);
-  }
-}
+

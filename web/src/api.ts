@@ -136,11 +136,11 @@ export interface Stats {
   listened_ms: number; per_day: { date: string; plays: number }[];
 }
 
-export type RecapPeriod = "last_week" | "last_month" | "last_year" | "this_year" | "all_time" | "custom";
+export type RecapPeriod = "week" | "month" | "year" | "last_week" | "last_month" | "last_year" | "this_year" | "all_time" | "custom";
 export interface RecapTotals { plays: number; distinct_tracks: number; distinct_artists: number; listened_ms: number }
 // Dates are the viewer's local days, inclusive (YYYY-MM-DD). All time has no previous period.
 export interface Recap {
-  period: RecapPeriod; tz: string; from: string; to: string; previous: { from: string; to: string } | null;
+  period: RecapPeriod; tz: string; first: string; from: string; to: string; previous: { from: string; to: string } | null;
   totals: RecapTotals; previous_totals: RecapTotals | null;
   top: { artists: TopItem[]; tracks: TopItem[]; albums: TopItem[] };
   discoveries: { artists: number; tracks: number; top_artists: TopItem[]; top_tracks: TopItem[] };
@@ -239,9 +239,11 @@ export const endpoints = {
     api.get<{ total: number; items: LibraryItem[] }>(`/api/v1/library/${kind}?sort=${sort}&limit=60&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   site: () => api.get<{ sections: Record<string, boolean> }>("/api/v1/site"),
   // tz: per_day is counted in the viewer's days, so "today" is theirs.
+  // week, month and year take at (any day inside); custom takes from and to.
   recap: (period: RecapPeriod, from = "", to = "") => {
     const q = new URLSearchParams({ period, tz: viewerTimeZone() });
     if (period === "custom") { q.set("from", from); q.set("to", to); }
+    else if (period === "week" || period === "month" || period === "year") q.set("at", from);
     return api.get<Recap>(`/api/v1/recap?${q}`);
   },
   stats: (range: Range) => api.get<Stats>(`/api/v1/stats?range=${range}&tz=${encodeURIComponent(viewerTimeZone())}`),

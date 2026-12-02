@@ -17,13 +17,16 @@ import (
 
 const dateFormat = "2006-01-02"
 
-// recapPeriods are the named periods; "custom" takes from and to as dates.
+// recapPeriods are the named periods. "week", "month" and "year" take at, any
+// date inside the one wanted; "custom" takes from and to as dates.
 var recapPeriods = map[string]bool{
+	"week": true, "month": true, "year": true,
 	"last_week": true, "last_month": true, "last_year": true, "this_year": true, "all_time": true, "custom": true,
 }
 
-var errPeriod = errors.New("period must be last_week, last_month, last_year, this_year, all_time or custom")
+var errPeriod = errors.New("period must be week, month, year, last_week, last_month, last_year, this_year, all_time or custom")
 var errCustom = errors.New("custom needs from and to as YYYY-MM-DD, from not after to")
+var errAt = errors.New("week, month and year need at as YYYY-MM-DD, not after today")
 
 // period is a resolved recap period. Dates are local and inclusive; the
 // windows are the same days as UTC bounds.
@@ -38,14 +41,36 @@ func midnight(y int, m time.Month, d int, loc *time.Location) time.Time {
 }
 
 // resolvePeriod works out the days a recap covers. Weeks start on Monday.
-// "This year" runs to the end of today, and is compared with last year up to
-// the same date. "All time" runs from the day of first, the first listen (now
-// when there is none), to the end of today, and has no previous period.
+// A week, month or year that hasn't ended yet, like "this year", runs to the
+// end of today and is compared with the one before up to the same point.
+// "All time" runs from the day of first, the first listen (now when there is
+// none), to the end of today, and has no previous period. For week, month and
+// year, from carries the at date.
 func resolvePeriod(name, from, to string, now, first time.Time, loc *time.Location) (period, error) {
 	n := now.In(loc)
 	today := midnight(n.Year(), n.Month(), n.Day(), loc)
 	var p period
 	switch name {
+	case "week", "month", "year":
+		at, err := time.ParseInLocation(dateFormat, from, loc)
+		if err != nil || at.After(today) {
+			return p, errAt
+		}
+		y, m, d := 0, 0, 0 // one step of the unit
+		switch name {
+		case "week":
+			at = midnight(at.Year(), at.Month(), at.Day(), loc)
+			p.from, d = at.AddDate(0, 0, -((int(at.Weekday())+6)%7)), 7
+		case "month":
+			p.from, m = midnight(at.Year(), at.Month(), 1, loc), 1
+		case "year":
+			p.from, y = midnight(at.Year(), 1, 1, loc), 1
+		}
+		p.to = p.from.AddDate(y, m, d)
+		p.prevFrom, p.prevTo = p.from.AddDate(-y, -m, -d), p.from
+		if end := today.AddDate(0, 0, 1); p.to.After(end) {
+			p.to, p.prevTo = end, end.AddDate(-y, -m, -d)
+		}
 	case "last_week":
 		mon := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
 		p.from, p.to = mon.AddDate(0, 0, -7), mon
@@ -120,6 +145,7 @@ type streak struct {
 type recap struct {
 	Period         string     `json:"period"`
 	TZ             string     `json:"tz"`
+	First          string     `json:"first"` // the day of the first listen (today when there is none)
 	From           string     `json:"from"`
 	To             string     `json:"to"`
 	Previous       *dateRange `json:"previous"` // null for all time
@@ -149,24 +175,32 @@ func (h *Handler) recap(w http.ResponseWriter, r *http.Request) {
 	loc := zone(q.Get("tz"))
 	ctx := r.Context()
 	first := h.now()
-	if name == "all_time" {
-		var f sql.NullString
-		if err := h.read.QueryRowContext(ctx, `SELECT MIN(played_at) FROM scrobble WHERE user_id = 1`).Scan(&f); err != nil {
-			log.Printf("stats: recap: %v", err)
-			apiError(w, 500, "internal error")
-			return
-		}
-		if t, err := time.Parse(time.RFC3339Nano, f.String); f.Valid && err == nil {
-			first = t
-		}
+	var f sql.NullString
+	if err := h.read.QueryRowContext(ctx, `SELECT MIN(played_at) FROM scrobble WHERE user_id = 1`).Scan(&f); err != nil {
+		log.Printf("stats: recap: %v", err)
+		apiError(w, 500, "internal error")
+		return
 	}
-	p, err := resolvePeriod(name, q.Get("from"), q.Get("to"), h.now(), first, loc)
+	if t, err := time.Parse(time.RFC3339Nano, f.String); f.Valid && err == nil {
+		first = t
+	}
+	from := q.Get("from")
+	if name == "week" || name == "month" || name == "year" {
+		from = q.Get("at")
+	}
+	p, err := resolvePeriod(name, from, q.Get("to"), h.now(), first, loc)
 	if err != nil {
 		apiError(w, 400, err.Error())
 		return
 	}
 	key := name + "|" + loc.String() + "|" + bound(p.from) + "|" + bound(p.to)
 	out, err := h.recaps.get(ctx, h, key, func() (*recap, error) { return h.buildRecap(ctx, name, p, loc) })
+	if err == nil {
+		// The day of the first listen, for pickers; the cached recap is shared, so copy.
+		c := *out
+		c.First = first.In(loc).Format(dateFormat)
+		out = &c
+	}
 	if err != nil {
 		log.Printf("stats: recap: %v", err)
 		apiError(w, 500, "internal error")

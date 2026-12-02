@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import GridLayout, { WidthProvider, type Layout } from "react-grid-layout";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import GridLayout, { type Layout } from "react-grid-layout";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Maximize2, Minimize2, Palette, Plus, Trash2, Undo2 } from "lucide-react";
 import { usePage } from "./PageContext";
 import { fitSize, snapX, type Specs } from "./tiles";
@@ -11,7 +11,21 @@ import { Modal, Segmented, Switch, useToast } from "../ui";
 // two-column flow on phones. The home and recap pages each have one, kept in
 // the same page document and edited with the same rail button.
 
-const Grid = WidthProvider(GridLayout);
+// The grid at its box's width. The width is read before the first paint and
+// kept current as the box resizes, so the tiles never show at a guessed width
+// and slide into place.
+function Grid(props: Omit<ComponentProps<typeof GridLayout>, "width">) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    setWidth(el.offsetWidth);
+    const ro = new ResizeObserver(() => setWidth(el.offsetWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref}>{width > 0 && <GridLayout {...props} width={width} />}</div>;
+}
 const ADD = "__add";
 
 // Where a board lives in the page document.

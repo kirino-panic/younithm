@@ -71,7 +71,7 @@ function AppRoutes() {
           <Route path="history" element={<Navigate to="/scrobbles" replace />} />
           <Route path="library" element={<Library />} />
           <Route path="search" element={<SearchPage />} />
-          <Route path="recap" element={<RecapPage />} />
+          <Route path="flashback" element={<RecapPage />} />
         </Route>
         <Route path="login" element={<Login />} />
         <Route path="setup" element={<Setup />} />

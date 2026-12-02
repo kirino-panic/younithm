@@ -2,8 +2,26 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Check, CircleAlert, Info, X } from "lucide-react";
 import { hue } from "./format";
 
-export function Cover({ name, src, size = 40, round = false, bare = false }: { name: string; src?: string; size?: number | string; round?: boolean; bare?: boolean }) {
+// Images that have loaded once. They draw straight away, so there's no lazy
+// load to wait through when a row comes back.
+const loaded = new Set<string>();
+
+// When src changes, the picture on screen stays until the new one has loaded,
+// so a list changing period swaps images instead of blinking through blanks.
+export function Cover({ name, src: want, size = 40, round = false, bare = false }: { name: string; src?: string; size?: number | string; round?: boolean; bare?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
+  const [shown, setShown] = useState(want);
+  useEffect(() => {
+    if (want === shown) return;
+    if (!want || loaded.has(want)) return setShown(want);
+    let live = true;
+    const img = new Image();
+    img.src = want;
+    const done = () => { if (live) { loaded.add(want); setShown(want); } };
+    img.decode().then(done, () => live && setShown(want)); // a failure shows the placeholder below
+    return () => { live = false; };
+  }, [want, shown]);
+  let src = shown;
   if (src && failed === src) src = undefined; // a broken image falls back to the placeholder
   const h = hue(name || "?");
   const style = {
@@ -13,7 +31,7 @@ export function Cover({ name, src, size = 40, round = false, bare = false }: { n
   };
   return (
     <div className={`cover${round ? " cover-round" : ""}`} style={style} aria-hidden="true">
-      {src ? <img src={src} alt="" loading="lazy" onError={() => setFailed(src ?? null)} /> : bare ? null : (name || "?").trim().charAt(0).toUpperCase()}
+      {src ? <img src={src} alt="" className={loaded.has(src) ? undefined : "fresh"} loading={loaded.has(src) ? "eager" : "lazy"} decoding={loaded.has(src) ? "sync" : "async"} onLoad={() => loaded.add(src!)} onError={() => setFailed(src ?? null)} /> : bare ? null : (name || "?").trim().charAt(0).toUpperCase()}
     </div>
   );
 }

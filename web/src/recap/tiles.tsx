@@ -19,7 +19,7 @@ const useRecap = () => useContext(Ctx);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const parseDay = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+export const parseDay = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const dayFmt = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
 export const fmtRange = (from: string, to: string) => dayFmt.formatRange(parseDay(from), parseDay(to));
@@ -106,7 +106,8 @@ function StatsTile({ t }: { t: TileDef }) {
   if (!r) return null;
   const now = r.totals, before = r.previous_totals;
   const count = (label: string, n: number, p?: number) =>
-    <Stat key={label} label={label} value={fmtNum(n)} foot={p === undefined ? null : <Change now={n} before={p} />} />;
+    <Stat key={label} label={label} value={fmtNum(n)} foot={p === undefined ? null : <><Change now={n} before={p} /> <span className="faint">vs {vs}</span></>} />;
+  const vs = prevName(r);
   const s = r.longest_streak;
   const stat = (k: string) => {
     switch (k) {
@@ -135,13 +136,26 @@ function Stat({ label, value, foot }: { label: string; value: string; foot: Reac
   );
 }
 
+// A short name for the period a recap is compared with: "Oct", "2025", or
+// "week before" and "before" where a name would be long.
+function prevName(r: Recap) {
+  const p = r.previous;
+  if (!p) return "";
+  switch (r.period) {
+    case "month": case "last_month": return parseDay(p.from).toLocaleDateString(undefined, { month: "short" });
+    case "year": case "last_year": case "this_year": return p.from.slice(0, 4);
+    case "week": case "last_week": return "week before";
+  }
+  return "before";
+}
+
 // Change against the previous period, in whole percent.
 function Change({ now, before }: { now: number; before: number }) {
   if (before < 1) return <>–</>;
   const pct = Math.round(((now - before) / before) * 100);
   const tone = pct > 0 ? "up" : pct < 0 ? "down" : "";
   return (
-    <span className={`recap-change ${tone}`} title="Compared with the previous period">
+    <span className={`recap-change ${tone}`}>
       {pct > 0 ? "+" : pct < 0 ? "−" : "±"}{Math.abs(pct)}%
     </span>
   );

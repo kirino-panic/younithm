@@ -22,6 +22,15 @@ func TestResolvePeriod(t *testing.T) {
 		{"this_year", "", "", wed, dateRange{"2026-01-01", "2026-06-17"}, dateRange{"2025-01-01", "2025-06-17"}},
 		{"custom", "2026-03-01", "2026-03-10", wed, dateRange{"2026-03-01", "2026-03-10"}, dateRange{"2026-02-19", "2026-02-28"}},
 		{"custom", "2026-03-01", "2026-03-01", wed, dateRange{"2026-03-01", "2026-03-01"}, dateRange{"2026-02-28", "2026-02-28"}},
+		// Any date picks its whole week, month or year.
+		{"week", "2026-06-03", "", wed, dateRange{"2026-06-01", "2026-06-07"}, dateRange{"2026-05-25", "2026-05-31"}},
+		{"month", "2026-02-14", "", wed, dateRange{"2026-02-01", "2026-02-28"}, dateRange{"2026-01-01", "2026-01-31"}},
+		{"month", "2026-03-31", "", wed, dateRange{"2026-03-01", "2026-03-31"}, dateRange{"2026-02-01", "2026-02-28"}},
+		{"year", "2024-07-01", "", wed, dateRange{"2024-01-01", "2024-12-31"}, dateRange{"2023-01-01", "2023-12-31"}},
+		// One still running ends today and is compared up to the same point.
+		{"week", "2026-06-17", "", wed, dateRange{"2026-06-15", "2026-06-17"}, dateRange{"2026-06-08", "2026-06-10"}},
+		{"month", "2026-06-01", "", wed, dateRange{"2026-06-01", "2026-06-17"}, dateRange{"2026-05-01", "2026-05-17"}},
+		{"year", "2026-01-01", "", wed, dateRange{"2026-01-01", "2026-06-17"}, dateRange{"2025-01-01", "2025-06-17"}},
 	} {
 		p, err := resolvePeriod(c.name, c.from, c.to, c.now, c.now, utc)
 		if err != nil {
@@ -60,6 +69,7 @@ func TestResolvePeriodRejects(t *testing.T) {
 	for _, c := range [][3]string{
 		{"", "", ""}, {"decade", "", ""},
 		{"custom", "", ""}, {"custom", "2026-03-10", "2026-03-01"}, {"custom", "2026-3-1", "2026-03-02"},
+		{"month", "", ""}, {"year", "2026-6", ""}, {"week", "2026-06-18", ""},
 	} {
 		if _, err := resolvePeriod(c[0], c[1], c[2], now, now, time.UTC); err == nil {
 			t.Errorf("%v: want an error", c)

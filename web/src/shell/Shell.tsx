@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Home, Library, List, LogIn, Pencil, Search, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { History, Home, Library, List, LogIn, Pencil, Search, Settings, type LucideIcon } from "lucide-react";
 import { useSession } from "../session";
 import { endpoints } from "../api";
 import { useData } from "../ui";
@@ -12,7 +12,7 @@ const main: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/search", label: "Search", icon: Search },
   { to: "/library", label: "Library", icon: Library },
   { to: "/scrobbles", label: "Scrobbles", icon: List },
-  { to: "/recap", label: "Recap", icon: Sparkles },
+  { to: "/flashback", label: "Flashback", icon: History },
 ];
 
 export function PublicShell() {
@@ -38,11 +38,11 @@ export function PublicShell() {
     return () => window.removeEventListener("keydown", h);
   }, [canSearch, nav]);
   const showRecap = admin || (!site.loading && site.data?.sections.recap !== false);
-  const links = main.filter((m) => (m.to !== "/search" || canSearch) && (m.to !== "/recap" || showRecap));
+  const links = main.filter((m) => (m.to !== "/search" || canSearch) && (m.to !== "/flashback" || showRecap));
 
-  // Edits the page you're on when it has a layout (home or recap), else home.
+  // Edits the page you're on when it has a layout (home or flashback), else home.
   const edit = () => {
-    if (loc.pathname !== "/" && loc.pathname !== "/recap") nav("/");
+    if (loc.pathname !== "/" && loc.pathname !== "/flashback") nav("/");
     page.startEditing();
   };
 

@@ -1,27 +1,17 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Share } from "lucide-react";
-import { endpoints, type RecapPeriod } from "../api";
+import { endpoints } from "../api";
 import { useSession } from "../session";
-import { Segmented, useData, useTitle } from "../ui";
+import { useData, useTitle } from "../ui";
 import { Private, withParams } from "../library/Library";
 import { usePage } from "../home/PageContext";
-import { Board, useNarrow, type BoardLens } from "../home/Board";
+import { Board, type BoardLens } from "../home/Board";
 import { textOptions } from "../home/Home";
-import { addDays, DEFAULT_RECAP, fmtRange, isoDay, RECAP_METRICS, RECAP_TILES, RecapData, shownFor } from "./tiles";
+import { DEFAULT_RECAP, isoDay, parseDay, RECAP_METRICS, RECAP_TILES, RecapData, shownFor } from "./tiles";
 import type { TileDef } from "../home/doc";
 import { ShareSheet } from "./ShareSheet";
-
-const PERIODS: { value: RecapPeriod; label: string }[] = [
-  { value: "last_week", label: "Last week" },
-  { value: "last_month", label: "Last month" },
-  { value: "last_year", label: "Last year" },
-  { value: "this_year", label: "This year" },
-  { value: "all_time", label: "All time" },
-  { value: "custom", label: "Custom" },
-];
-const DEFAULT_PERIOD: RecapPeriod = "last_month";
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+import { pickParams, PeriodPicker, readPick } from "./PeriodPicker";
 
 // The recap board sits under "recap" in the page document; until it is
 // changed, the default layout stands in.
@@ -32,61 +22,38 @@ export function RecapPage() {
   const page = usePage();
   const site = useData(() => (admin ? Promise.resolve(null) : endpoints.site()), [admin]);
   const [params, setParams] = useSearchParams();
-  const p = params.get("period");
-  const period = PERIODS.some((o) => o.value === p) ? (p as RecapPeriod) : DEFAULT_PERIOD;
   const today = new Date();
-  const from = params.get("from") || isoDay(addDays(today, -29));
-  const to = params.get("to") || isoDay(today);
-  const set = (patch: Record<string, string | null>) => setParams((q) => withParams(q, patch), { replace: true });
-  const choose = (v: RecapPeriod) =>
-    set(v === "custom" ? { period: v, from, to } : { period: v === DEFAULT_PERIOD ? null : v, from: null, to: null });
-  const valid = period !== "custom" || (DAY.test(from) && DAY.test(to) && from <= to);
-  const custom = period === "custom";
-  const q = useData(() => (valid ? endpoints.recap(period, from, to) : Promise.resolve(undefined)),
-    [period, valid, custom ? from : "", custom ? to : ""]);
+  const pick = readPick(params, today);
+  const key = "at" in pick ? isoDay(pick.at) : pick.tab === "custom" ? `${pick.from}|${pick.to}` : "";
+  const q = useData(() => endpoints.recap(pick.tab, "at" in pick ? isoDay(pick.at) : pick.tab === "custom" ? pick.from : "", pick.tab === "custom" ? pick.to : ""),
+    [pick.tab, key]);
+  // The first listen bounds the picker; keep it while the next period loads.
+  const firstRef = useRef<string>();
+  if (q.data?.first) firstRef.current = q.data.first;
+  const first = parseDay(firstRef.current || isoDay(today));
   const [sharing, setSharing] = useState(false);
-  const narrow = useNarrow();
-  useTitle("Recap");
+  useTitle("Flashback");
 
   if (!admin && site.loading) return null;
-  if (!admin && site.data?.sections.recap === false) return <Private title="Recap" />;
+  if (!admin && site.data?.sections.recap === false) return <Private title="Flashback" />;
 
   const r = q.data;
-  const canShare = !!r && valid && r.totals.plays > 0 && !page.editing;
-  const dates = (
-    <div className="recap-custom">
-      <input type="date" className="input" aria-label="From" value={from} onChange={(e) => set({ from: e.target.value || null })} />
-      <span className="faint" aria-hidden>–</span>
-      <input type="date" className="input" aria-label="To" value={to} onChange={(e) => set({ to: e.target.value || null })} />
-    </div>
-  );
-  // Title with Share under it on the left; the period, any custom dates and
-  // the range they cover on the right. Phones stack the two.
+  const canShare = !!r && r.totals.plays > 0 && !page.editing;
+  // Title with Share under it on the left, the period on the right; phones stack them.
   const header = (
     <div className="recap-head">
       <div className="recap-side">
-        <h1>Recap</h1>
+        <h1>Flashback</h1>
         {canShare && <button className="btn" onClick={() => setSharing(true)}><Share size={16} />Share</button>}
       </div>
       {sharing && r && <ShareSheet r={r} onClose={() => setSharing(false)} />}
-      <div className="recap-controls">
-        {/* Six periods don't fit across a phone, so there they're a menu. */}
-        {narrow ? (
-          <select className="select recap-select" aria-label="Period" value={period} onChange={(e) => choose(e.target.value as RecapPeriod)}>
-            {PERIODS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        ) : <Segmented label="Period" value={period} onChange={choose} options={PERIODS} />}
-        {custom && dates}
-        {!valid ? <p className="recap-error" role="alert">Pick a start date on or before the end date.</p>
-          : r && <p className="lib-count faint num">
-            {fmtRange(r.from, r.to)}{r.previous && <> · compared with {fmtRange(r.previous.from, r.previous.to)}</>}
-          </p>}
-      </div>
+      <PeriodPicker value={pick} first={first} today={today} range={r ? { from: r.from, to: r.to } : undefined}
+        onPick={(p) => setParams((cur) => withParams(cur, pickParams(p, today)), { replace: true })} />
     </div>
   );
 
   // Outside editing, a period with nothing to show gets one message instead of empty tiles.
-  const blank = !valid ? "" : q.error && !r ? "Couldn't load the recap." : r && r.totals.plays === 0 ? "No listens in this period." : null;
+  const blank = q.error && !r ? "Couldn't load the recap." : r && r.totals.plays === 0 ? "No listens in this period." : null;
   if (blank !== null && !page.editing) {
     return (
       <div className="page recap">

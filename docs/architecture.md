@@ -73,4 +73,4 @@ SQLite in WAL mode via `modernc.org/sqlite` (pure Go, no CGO). `db.OpenPools` re
 
 ## Frontend
 
-React with React Router, built by Vite. Public routes: the home page and the recap page (tile dashboards the admin designs; see [recap.md](recap.md)), artist, album and track pages, scrobbles and library. Admin routes: settings, imports, review, connections. `/setup` and `/welcome` handle first run.
+React with React Router, built by Vite. Public routes: the home page and the Flashback page (tile dashboards the admin designs; see [recap.md](recap.md)), artist, album and track pages, scrobbles and library. Admin routes: settings, imports, review, connections. `/setup` and `/welcome` handle first run.

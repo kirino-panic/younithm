@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { Download, Share, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, Download, Share, X } from "lucide-react";
 import { basePath, endpoints, type Recap } from "../api";
-import { Modal, Switch, useData, useToast } from "../ui";
+import { Modal, Switch, useData, useEscape, useToast } from "../ui";
 import { usePage } from "../home/PageContext";
 import type { Theme } from "../home/doc";
-import { fmtRange } from "./tiles";
+import { fmtRange, isoDay } from "./tiles";
 import { cardBlob, drawCard, VARIANTS, variantsFor, type CardOpts, type Palette, type Variant } from "./cards";
 
 type Style = "theme" | "dark" | "light";
@@ -26,9 +26,13 @@ function palette(style: Style, th: Theme, accent: string): Palette {
   return { bg, bg2, fg: lightColor(bg) ? "#141414" : "#ffffff", accent };
 }
 
+// How a card names its period. A month or year still running is "so far".
 function periodLabel(r: Recap) {
   const [y, m] = r.from.split("-").map(Number);
+  const month = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
   switch (r.period) {
+    case "month": return r.to === isoDay(new Date(y, m, 0)) ? month : `${month} so far`;
+    case "year": return r.to === `${y}-12-31` ? String(y) : `${y} so far`;
     case "last_month": return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
     case "last_year": return String(y);
     case "this_year": return `${y} so far`;
@@ -37,7 +41,7 @@ function periodLabel(r: Recap) {
   return fmtRange(r.from, r.to);
 }
 
-const siteLink = () => `${location.host}${basePath}/recap`;
+const siteLink = () => `${location.host}${basePath}`;
 
 // Phones can hand images to other apps; elsewhere they're saved.
 const canShareFiles = (() => {
@@ -62,9 +66,11 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
   const [style, setStyle] = useState<Style>("theme");
   const [link, setLink] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
   const opts: CardOpts = {
     palette: palette(style, page.doc.theme, page.accent),
     name: profile.data?.display_name || "",
+    avatar: profile.data?.avatar || "",
     link: link ? siteLink() : "",
     period: periodLabel(r),
   };
@@ -73,7 +79,7 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
   const files = async (vs: Variant[]) => Promise.all(vs.map(async (x) => {
     const c = document.createElement("canvas");
     await drawCard(c, x, r, opts);
-    return new File([await cardBlob(c)], `recap-${r.period}-${x}.png`, { type: "image/png" });
+    return new File([await cardBlob(c)], `flashback-${r.period}-${x}.png`, { type: "image/png" });
   }));
 
   const act = async (vs: Variant[], share: boolean) => {
@@ -95,7 +101,7 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
     <Modal onClose={onClose} wide>
       <div className="share">
         <div className="share-head">
-          <h3>Share recap</h3>
+          <h3>Share flashback</h3>
           <button className="btn btn-plain btn-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="share-main">
@@ -126,11 +132,24 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
               <Switch label="Site link" checked={link} onChange={setLink} />
             </label>
             <div className="share-actions">
-              {variants.length > 1 && <button className="btn" disabled={busy} onClick={() => act(variants, true)}>{canShareFiles ? "Share all" : "Save all"}</button>}
               {canShareFiles && <button className="btn" disabled={busy} onClick={() => act([v], false)}><Download size={16} />Save</button>}
-              <button className="btn btn-primary" disabled={busy} onClick={() => act([v], true)}>
-                {canShareFiles ? <><Share size={16} />Share</> : <><Download size={16} />Save image</>}
-              </button>
+              {/* The selected card; all of them sit behind the chevron. */}
+              <div className="split">
+                <button className="btn btn-primary" disabled={busy} onClick={() => act([v], true)}>
+                  {canShareFiles ? <><Share size={16} />Share</> : <><Download size={16} />Save</>}
+                </button>
+                {variants.length > 1 && (
+                  <button className="btn btn-primary btn-icon" disabled={busy} aria-label="More" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+                    <ChevronDown size={16} />
+                  </button>
+                )}
+                {more && (
+                  <SplitMenu onClose={() => setMore(false)}>
+                    {canShareFiles && <button role="menuitem" className="menu-item" onClick={() => { setMore(false); act(variants, true); }}><Share size={16} />Share all</button>}
+                    <button role="menuitem" className="menu-item" onClick={() => { setMore(false); act(variants, false); }}><Download size={16} />Save all</button>
+                  </SplitMenu>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -147,4 +166,16 @@ function Card({ v, r, opts, sig, scale, className }: { v: Variant; r: Recap; opt
     if (c) drawCard(c, v, r, opts, scale);
   }, [v, r, sig, scale]); // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={ref} className={className} aria-hidden />;
+}
+
+// The menu under a split button's chevron. Escape or a click outside closes it.
+function SplitMenu({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEscape(onClose, true);
+  useEffect(() => {
+    const h = (e: PointerEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) onClose(); };
+    document.addEventListener("pointerdown", h);
+    return () => document.removeEventListener("pointerdown", h);
+  }, [onClose]);
+  return <div ref={ref} className="popover split-menu" role="menu">{children}</div>;
 }

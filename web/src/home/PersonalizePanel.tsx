@@ -152,7 +152,7 @@ export function PersonalizePanel({ onClose, scope }: { onClose: () => void; scop
           <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>Restores the default layout, theme and greeting. Nothing changes on your page until you press Done, and Undo brings your layout back.</p>
         </> : <>
           <button className="btn btn-danger" style={{ width: "100%" }} onClick={() => page.update((d) => ({ ...d, recap: undefined }))}>Reset layout</button>
-          <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>Restores the default recap layout. The theme is shared with your home page. Nothing changes until you press Done.</p>
+          <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>Restores the default Flashback layout. The theme is shared with your home page. Nothing changes until you press Done.</p>
         </>}
       </section>
     </Sheet>
