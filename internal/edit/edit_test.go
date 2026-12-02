@@ -658,7 +658,7 @@ func TestAlbumMembershipAndPrimary(t *testing.T) {
 	if e.count(`SELECT COUNT(*) FROM recording_release WHERE recording_id=? AND is_primary=1 AND release_id=?`, rec, alb3) != 1 {
 		t.Fatal("primary not moved")
 	}
-	// Removing the primary promotes the earliest remaining album and detaches scrobbles.
+	// Removing the primary promotes the earliest remaining album, and its plays move there.
 	s := e.scrobble("2024-01-01T10:00:00Z", "A", "Song", "Newest", rec, alb3)
 	rm, err := e.ed.RemoveFromRelease(ctx, "a", rec, alb3)
 	if err != nil {
@@ -667,14 +667,32 @@ func TestAlbumMembershipAndPrimary(t *testing.T) {
 	if e.count(`SELECT COUNT(*) FROM recording_release WHERE recording_id=? AND is_primary=1 AND release_id=?`, rec, alb1) != 1 {
 		t.Fatal("earliest album not promoted")
 	}
-	if e.str(`SELECT release_id FROM scrobble WHERE id=?`, s) != "" {
-		t.Fatal("scrobble still on removed album")
+	if e.str(`SELECT release_id FROM scrobble WHERE id=?`, s) != fmt.Sprint(alb1) {
+		t.Fatal("scrobble not moved to the new primary album")
 	}
 	if _, err := e.ed.Undo(ctx, "a", rm.EditID); err != nil {
 		t.Fatal(err)
 	}
 	if e.str(`SELECT release_id FROM scrobble WHERE id=?`, s) != fmt.Sprint(alb3) {
 		t.Fatal("undo did not reattach scrobble")
+	}
+	// Removing a non-primary album moves its plays to the primary.
+	s2 := e.scrobble("2024-01-02T10:00:00Z", "A", "Song", "Newer", rec, alb2)
+	if _, err := e.ed.RemoveFromRelease(ctx, "a", rec, alb2); err != nil {
+		t.Fatal(err)
+	}
+	if e.str(`SELECT release_id FROM scrobble WHERE id=?`, s2) != fmt.Sprint(alb3) {
+		t.Fatal("scrobble not moved to the primary album")
+	}
+	// The last album: plays are detached.
+	if _, err := e.ed.RemoveFromRelease(ctx, "a", rec, alb1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ed.RemoveFromRelease(ctx, "a", rec, alb3); err != nil {
+		t.Fatal(err)
+	}
+	if e.str(`SELECT release_id FROM scrobble WHERE id=?`, s2) != "" {
+		t.Fatal("scrobble kept a removed album")
 	}
 	_ = r1
 	_ = start

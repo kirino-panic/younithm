@@ -191,6 +191,7 @@ export interface ScrobbleEditBody {
   new_recording?: { title: string; artists: ({ artist_id: number } | { name: string })[] };
   new_release?: string;
 }
+export interface BulkSet { recording_id?: number; release_id?: number | null; link_release?: boolean; shift_seconds?: number }
 export interface EditResult { edit_id: number; summary: string; changes: number }
 // A track, or an album (kind "release": tracks and date instead of albums).
 export interface PairSide { id: number; title: string; artists: string; albums: { title: string; plays: number }[]; duration_ms?: number; plays: number; image?: string; links: { provider: string; id: string }[]; tracks?: number; date?: string }
@@ -399,6 +400,9 @@ export const endpoints = {
   editScrobble: (id: number, body: ScrobbleEditBody) => api.patch<EditResult>(`/api/v1/admin/scrobbles/${id}`, body),
   deleteScrobble: (id: number) => api.del<EditResult>(`/api/v1/admin/scrobbles/${id}`),
   deleteScrobbles: (ids: number[]) => api.post<EditResult>("/api/v1/admin/scrobbles/delete", { ids }),
+  // Bulk edits: preview first, then apply with its matched count.
+  bulkPreview: (ids: number[], set: BulkSet) => api.post<{ matched: number; would_change: number }>("/api/v1/admin/scrobbles/bulk/preview", { filter: { ids }, set }),
+  bulkApply: (ids: number[], set: BulkSet, expected: number) => api.post<EditResult>("/api/v1/admin/scrobbles/bulk/apply", { filter: { ids }, set, expected_matched: expected }),
 };
 
 export const reauth = (password: string) => api.post("/api/v1/auth/reauth", { password });

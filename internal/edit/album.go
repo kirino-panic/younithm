@@ -36,9 +36,11 @@ func (e *Editor) AddToRelease(ctx context.Context, actor string, rec, rel int64,
 	})
 }
 
-// RemoveFromRelease takes a recording off an album. Scrobbles that recorded
-// the play against that album are detached from it (release_id cleared); if it
-// was the primary release, the earliest remaining album becomes primary.
+// RemoveFromRelease takes a recording off an album. Its plays of that album
+// move to the album the recording stays on as primary: the current primary,
+// or, when the removed album was primary, the earliest remaining album, which
+// becomes primary. With no album left the plays are detached (release_id
+// cleared).
 func (e *Editor) RemoveFromRelease(ctx context.Context, actor string, rec, rel int64) (*Result, error) {
 	return e.run(ctx, actor, func(tx *sql.Tx) (*draft, error) {
 		row, ok, err := readRow(ctx, tx, "recording_release", Row{"recording_id": rec, "release_id": rel}, tables["recording_release"].cols)
@@ -49,14 +51,7 @@ func (e *Editor) RemoveFromRelease(ctx context.Context, actor string, rec, rel i
 			return nil, notFound("recording %d is not on release %d", rec, rel)
 		}
 		cs := []Change{}
-		scr, err := queryRows(ctx, tx, `SELECT id FROM scrobble WHERE recording_id=? AND release_id=?`, rec, rel)
-		if err != nil {
-			return nil, err
-		}
-		for _, s := range scr {
-			cs = append(cs, Change{Table: "scrobble", Key: Row{"id": s["id"]}, Before: Row{"release_id": rel}, After: Row{"release_id": nil}})
-		}
-		cs = append(cs, Change{Table: "recording_release", Key: pickKey(tables["recording_release"], row), Before: row})
+		var to any // where the plays go; nil detaches them
 		if row["is_primary"] == int64(1) {
 			next, err := queryRows(ctx, tx, `SELECT rr.release_id AS id FROM recording_release rr JOIN release r ON r.id=rr.release_id
 				WHERE rr.recording_id=? AND rr.release_id<>? ORDER BY r.release_date IS NULL, r.release_date, r.id LIMIT 1`, rec, rel)
@@ -64,10 +59,27 @@ func (e *Editor) RemoveFromRelease(ctx context.Context, actor string, rec, rel i
 				return nil, err
 			}
 			if len(next) > 0 {
-				cs = append(cs, Change{Table: "recording_release", Key: Row{"recording_id": rec, "release_id": next[0]["id"]},
+				to = next[0]["id"]
+				cs = append(cs, Change{Table: "recording_release", Key: Row{"recording_id": rec, "release_id": to},
 					Before: Row{"is_primary": int64(0)}, After: Row{"is_primary": int64(1)}})
 			}
+		} else {
+			prim, err := queryRows(ctx, tx, `SELECT release_id AS id FROM recording_release WHERE recording_id=? AND is_primary=1 AND release_id<>? LIMIT 1`, rec, rel)
+			if err != nil {
+				return nil, err
+			}
+			if len(prim) > 0 {
+				to = prim[0]["id"]
+			}
 		}
+		scr, err := queryRows(ctx, tx, `SELECT id FROM scrobble WHERE recording_id=? AND release_id=?`, rec, rel)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range scr {
+			cs = append(cs, Change{Table: "scrobble", Key: Row{"id": s["id"]}, Before: Row{"release_id": rel}, After: Row{"release_id": to}})
+		}
+		cs = append(cs, Change{Table: "recording_release", Key: pickKey(tables["recording_release"], row), Before: row})
 		return &draft{scope: "album", entityType: KindRecording, entityID: rec,
 			summary: fmt.Sprintf("Remove recording %d from release %d", rec, rel), changes: cs}, nil
 	})

@@ -7,6 +7,7 @@ import { useSession } from "../session";
 import { Badge, Modal, Segmented, useData, useToast } from "../ui";
 import { AdminHead } from "../admin/AdminLayout";
 import { ScrobbleEditor } from "../admin/ScrobbleEditor";
+import { BulkScrobbleEditor } from "../admin/BulkScrobbleEditor";
 import { ArtistLinks, Private, SearchField, useInfinite, useSearchParam } from "./Library";
 
 // Every scrobble, newest first. The admin can edit, delete and filter to unmatched.
@@ -52,6 +53,7 @@ function ScrobbleList({ q, setQ, query, admin }: { q: string; setQ: (v: string) 
   const [timing, setTiming] = useState<Scrobble | null>(null);
   const [removing, setRemoving] = useState<Scrobble | null>(null);
   const [removingMany, setRemovingMany] = useState<number[] | null>(null);
+  const [bulk, setBulk] = useState<"edit" | "album" | null>(null);
 
   const { items, total, more, done, busy, failed, reload } = useScrobbles(query);
   const sentinel = useInfinite(more, done || failed, busy);
@@ -148,14 +150,16 @@ function ScrobbleList({ q, setQ, query, admin }: { q: string; setQ: (v: string) 
       {selected.size > 0 && (
         <div className="floatbar">
           <span style={{ alignSelf: "center", padding: "0 8px", fontSize: 13 }} className="num">{selected.size} selected</span>
-          <button className="btn btn-primary">Edit…</button>
-          <button className="btn">Move to album…</button>
+          <button className="btn btn-primary" onClick={() => setBulk("edit")}>Edit…</button>
+          <button className="btn" onClick={() => setBulk("album")}>Move to album…</button>
           <button className="btn btn-danger" title="Delete (Shift-click skips the confirmation)" onClick={askDeleteSelected}>Delete</button>
           <button className="btn btn-plain" onClick={() => setSelected(new Set())}>Clear</button>
         </div>
       )}
 
       {timing && <ScrobbleEditor s={timing} onClose={() => setTiming(null)} onSaved={reload} />}
+      {bulk && <BulkScrobbleEditor ids={[...selected]} only={bulk === "album" ? "album" : undefined} onClose={() => setBulk(null)}
+        onSaved={() => { setSelected(new Set()); reload(); }} />}
       {removing && <DeleteDialog count={1} onClose={() => setRemoving(null)} remove={() => deleteNow(removing)} />}
       {removingMany && <DeleteDialog count={removingMany.length} onClose={() => setRemovingMany(null)} remove={() => deleteSelected(removingMany)} />}
     </div>

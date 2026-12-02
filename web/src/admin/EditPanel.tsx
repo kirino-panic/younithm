@@ -24,6 +24,13 @@ const PATHS: Record<string, Record<Kind, string>> = {
 type CreditRow = { id?: number; name: string; join: string; credited: string };
 type AlbumRow = { id?: number; title: string; primary: boolean; removed?: boolean };
 
+// Removing the primary album makes the first album still kept primary.
+const passPrimary = (x: AlbumRow[]): AlbumRow[] => {
+  if (x.some((r) => r.primary && !r.removed)) return x;
+  const next = x.findIndex((r) => !r.removed && r.id);
+  return next < 0 ? x : x.map((r, j) => ({ ...r, primary: j === next }));
+};
+
 const MAX_IMAGE = 8 << 20;
 
 // Edits a track, album or artist: name, image, artists, albums and catalogue
@@ -248,12 +255,13 @@ export function EditPanel({ kind, id, name, override, image, imageCustom = false
       if (kind === "recording" && releases && !none) {
         const before = new Map(releases.map((r) => [r.id, r]));
         for (const a of albums) {
-          if (a.id && a.removed && before.has(a.id)) await endpoints.removeRelease(id, a.id);
-          else if (!a.removed && a.id && !before.has(a.id)) await endpoints.addRelease(id, { release_id: a.id });
+          if (!a.removed && a.id && !before.has(a.id)) await endpoints.addRelease(id, { release_id: a.id });
           else if (!a.removed && !a.id) await endpoints.addRelease(id, { title: a.title });
         }
+        // Primary first: a removed album's plays move to the primary.
         const prim = albums.find((a) => a.primary && !a.removed && a.id);
         if (prim?.id && !before.get(prim.id)?.primary) await endpoints.setPrimaryRelease(id, prim.id);
+        for (const a of albums) if (a.id && a.removed && before.has(a.id)) await endpoints.removeRelease(id, a.id);
         if (albums.some((a) => a.removed || !a.id || !before.has(a.id)) || (prim && !before.get(prim.id!)?.primary)) done.push("albums");
       }
       for (const [n, v] of Object.entries(spellEdits)) {
@@ -441,9 +449,12 @@ export function EditPanel({ kind, id, name, override, image, imageCustom = false
                 {a.removed
                   ? <button className="btn btn-plain" onClick={() => setAlbums((x) => x.map((r, j) => (j === i ? { ...r, removed: false } : r)))}>Keep</button>
                   : <button className="btn btn-icon btn-plain" aria-label={`Remove from ${a.title}`}
-                      onClick={() => setAlbums((x) => (a.id ? x.map((r, j) => (j === i ? { ...r, removed: true } : r)) : x.filter((_, j) => j !== i)))}><X size={15} /></button>}
+                      onClick={() => setAlbums((x) => passPrimary(a.id ? x.map((r, j) => (j === i ? { ...r, removed: true } : r)) : x.filter((_, j) => j !== i)))}><X size={15} /></button>}
               </div>
             ))}
+            {!none && albums.some((a) => a.removed) && albums.some((a) => a.primary && !a.removed) && (
+              <p className="faint" style={{ fontSize: 12 }}>Plays of removed albums move to the primary album.</p>
+            )}
             {none ? null : adding === "album" ? (
               <Autocomplete autoFocus label="Add to an album" placeholder="Album title" search={searchAlbums} allowNew
                 newLabel={(q) => `Create album “${q}”`}
