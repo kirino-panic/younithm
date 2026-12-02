@@ -5,25 +5,40 @@ import { Modal, Switch, useData, useEscape, useToast } from "../ui";
 import { usePage } from "../home/PageContext";
 import type { Theme } from "../home/doc";
 import { fmtRange, isoDay } from "./tiles";
+import { imageGradient, readable } from "./color";
 import { cardBlob, drawCard, VARIANTS, variantsFor, type CardOpts, type Palette, type Variant } from "./cards";
 
 type Style = "theme" | "dark" | "light";
 const STYLES: { value: Style; label: string }[] = [{ value: "theme", label: "Theme" }, { value: "dark", label: "Dark" }, { value: "light", label: "Light" }];
 
-// Light backgrounds take dark text.
-function lightColor(hex: string) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return false;
-  const n = parseInt(m[1], 16);
-  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 150;
+const DARK = { bg: "#121115", bg2: "#26212d", fg: "#ffffff" };
+const LIGHT = { bg: "#f7f5f0", bg2: "#e9e3da", fg: "#141414" };
+
+// image: the theme's background image as two colours, null while unknown or
+// when it can't be read; the Dark style stands in then.
+function palette(style: Style, th: Theme, accent: string, image: [string, string] | null): Palette {
+  const dark = { ...DARK, accent };
+  if (style === "light") return readable(LIGHT.bg, LIGHT.bg2, accent, { ...LIGHT, accent });
+  if (style === "dark") return readable(DARK.bg, DARK.bg2, accent, dark);
+  if (th.bg.kind === "image") {
+    const [a, b] = image ?? [DARK.bg, DARK.bg2];
+    return readable(a, b, accent, dark);
+  }
+  return readable(th.bg.color, th.bg.kind === "gradient" ? th.bg.color2 : th.bg.color, accent, dark);
 }
 
-function palette(style: Style, th: Theme, accent: string): Palette {
-  if (style === "dark") return { bg: "#121115", bg2: "#26212d", fg: "#ffffff", accent };
-  if (style === "light") return { bg: "#f7f5f0", bg2: "#e9e3da", fg: "#141414", accent };
-  const bg = th.bg.color, bg2 = th.bg.kind === "gradient" ? th.bg.color2 : th.bg.color;
-  return { bg, bg2, fg: lightColor(bg) ? "#141414" : "#ffffff", accent };
+// The theme's image background as gradient colours, once read.
+function useImageColors(th: Theme) {
+  const src = th.bg.kind === "image" ? th.bg.image : "";
+  const [got, setGot] = useState<{ key: string; colors: [string, string] | null } | null>(null);
+  const key = `${src}|${th.bg.dim}`;
+  useEffect(() => {
+    if (!src) return;
+    let live = true;
+    imageGradient(src, th.bg.dim).then((colors) => live && setGot({ key, colors }));
+    return () => { live = false; };
+  }, [src, th.bg.dim, key]);
+  return src && got?.key === key ? got.colors : null;
 }
 
 // How a card names its period. A month still running is "so far".
@@ -67,8 +82,9 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
   const [link, setLink] = useState(true);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
+  const image = useImageColors(page.doc.theme);
   const opts: CardOpts = {
-    palette: palette(style, page.doc.theme, page.accent),
+    palette: palette(style, page.doc.theme, page.accent, image),
     name: profile.data?.display_name || "",
     avatar: profile.data?.avatar || "",
     link: link ? siteLink() : "",
@@ -119,7 +135,7 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
               <span className="muted">Style</span>
               <div className="share-swatches" role="radiogroup" aria-label="Style">
                 {STYLES.map((s) => {
-                  const p = palette(s.value, page.doc.theme, page.accent);
+                  const p = palette(s.value, page.doc.theme, page.accent, image);
                   return (
                     <button key={s.value} type="button" role="radio" aria-checked={style === s.value} aria-label={s.label} title={s.label}
                       className="share-swatch" style={{ background: `linear-gradient(160deg, ${p.bg}, ${p.bg2})` }} onClick={() => setStyle(s.value)} />

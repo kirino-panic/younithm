@@ -43,7 +43,7 @@ function load(src?: string): Promise<HTMLImageElement | null> {
       const img = new Image();
       img.decoding = "async";
       img.onload = () => res(img);
-      img.onerror = () => res(null);
+      img.onerror = () => { images.delete(src); res(null); };
       img.src = src;
     });
     images.set(src, p);
@@ -77,6 +77,8 @@ type Art = Map<string, HTMLImageElement | null>;
 
 // Draws variant v into canvas at the given scale (1 = full size).
 export async function drawCard(canvas: HTMLCanvasElement, v: Variant, r: Recap, o: CardOpts, scale = 1) {
+  r = tidy(r);
+  o = { ...o, name: o.name.trim() };
   const items = [...artFor(v, r), ...(o.avatar ? [me(o)] : [])];
   const [, ...imgs] = await Promise.all([fontsReady(), ...items.map((i) => load(i.image))]);
   const art: Art = new Map(items.map((it, i) => [key(it), imgs[i] as HTMLImageElement | null]));
@@ -98,6 +100,24 @@ export async function drawCard(canvas: HTMLCanvasElement, v: Variant, r: Recap, 
 
 export function cardBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("no image"))), "image/png"));
+}
+
+// Names without stray spaces at either end.
+function tidy(r: Recap): Recap {
+  const t = (xs: TopItem[]) => xs.map((x) => ({ ...x, name: x.name.trim(), artist: x.artist?.trim() }));
+  return { ...r, top: { ...r.top, artists: t(r.top.artists), tracks: t(r.top.tracks), albums: t(r.top.albums) } };
+}
+
+// Text split into what readers see as characters, so cutting never breaks an
+// emoji, a flag or a letter with its marks.
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+const graphemes = (s: string): string[] => (segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : Array.from(s));
+
+// The first character, capitalised when that keeps it one character ("ß" stays).
+function initial(s: string) {
+  const [g = "?"] = graphemes(s.trim());
+  const up = g.toUpperCase();
+  return graphemes(up).length === 1 ? up : g;
 }
 
 const key = (it: TopItem) => `${it.id ?? ""}|${it.name}|${it.image ?? ""}`;
@@ -127,16 +147,30 @@ class Draw {
     c.globalAlpha = 1;
   }
 
-  // s cut with an ellipsis to fit max pixels in the current font.
+  // s cut with an ellipsis to fit max pixels in the current font. The cut text
+  // is isolated (FSI … PDI), so a right-to-left name gets its ellipsis on the
+  // left, at its end.
   fit(s: string, max: number) {
     const c = this.c;
     if (c.measureText(s).width <= max) return s;
-    let lo = 0, hi = s.length;
+    const gs = graphemes(s);
+    const cut = (n: number) => "\u2068" + gs.slice(0, n).join("").trimEnd() + "…\u2069";
+    let lo = 0, hi = gs.length;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (c.measureText(s.slice(0, mid).trimEnd() + "…").width <= max) lo = mid; else hi = mid - 1;
+      if (c.measureText(cut(mid)).width <= max) lo = mid; else hi = mid - 1;
     }
-    return s.slice(0, lo).trimEnd() + "…";
+    return cut(lo);
+  }
+
+  // The largest size up to `size` at which s fits max pixels, down to `min`.
+  sizeFor(s: string, size: number, weight: number, max: number, min = size / 2) {
+    const c = this.c;
+    for (; size > min; size -= 2) {
+      c.font = `${weight} ${size}px ${FONT}`;
+      if (c.measureText(s).width <= max) break;
+    }
+    return size;
   }
 
   cover(it: TopItem, x: number, y: number, size: number, round = false) {
@@ -159,7 +193,7 @@ class Draw {
       c.font = `600 ${Math.round(size * 0.38)}px ${FONT}`;
       c.textAlign = "center";
       c.textBaseline = "middle";
-      c.fillText((it.name || "?").trim().charAt(0).toUpperCase(), x + size / 2, y + size / 2 + size * 0.02);
+      c.fillText(initial(it.name), x + size / 2, y + size / 2 + size * 0.02);
       c.globalAlpha = 1;
     }
     c.restore();
@@ -269,7 +303,8 @@ function overview(d: Draw, r: Recap) {
   let y = top + big + 96;
   const stat = (paths: string[], n: number, label: string, x: number) => {
     icon(d, paths, x, y + 26, 64);
-    d.text(fmtNum(n), x + 96, y + 64, 80, 800, 1, { max: half - 130 });
+    const s = fmtNum(n), max = half - 130;
+    d.text(s, x + 96, y + 64, d.sizeFor(s, 80, 800, max), 800, 1, { max });
     d.text(label, x + 96, y + 112, 32, 500, 0.62);
   };
   stat(ICONS.plays, r.totals.plays, "Plays", PAD);

@@ -54,7 +54,11 @@ The Share button opens a sheet of portrait cards, 1080 × 1920 PNGs:
 
 Every card has the owner's name and the period at the top ("Uni's November 2026"), their profile picture on the right when one is set, and "Younithm" at the bottom.
 
-A card with nothing to show is left out. Each card can use the page theme's background, a dark style or a light one, and can carry a link to the site. Phones that can share files get Share and Share all through the system share sheet; elsewhere the cards download.
+A card with nothing to show is left out. Each card can use the page theme's background, a dark style or a light one, and can carry a link to the site. Cards always use Inter, whatever the theme's font.
+
+An image background becomes a gradient on the card: the main colour of the image's top third and of its bottom third, dimmed like the page. An image on another site that doesn't allow reading it (CORS) can't be sampled, so its cards use the dark style; uploaded images always work.
+
+Text is white or near-black, whichever reads better across the whole background. Where it still wouldn't read (a white-to-black gradient, say), that end of the background is darkened or lightened just enough, and an accent too faint for the icons is pulled toward the text colour. Names that don't fit are shortened by whole characters, so emoji and letters with marks stay intact, and right-to-left names get the ellipsis at their end. Totals too wide for their space shrink rather than being cut. Phones that can share files get Share and Share all through the system share sheet; elsewhere the cards download.
 
 Cards are drawn on a canvas in the browser. Artwork comes from `/api/v1/art` on the same site, which keeps the canvas exportable; an image from another origin would block the export.
 
