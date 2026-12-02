@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BarChart3, CalendarDays, Clock, ListOrdered, Sparkles } from "lucide-react";
 import type { Recap, TopItem, TopKind } from "../api";
-import { fmtNum, ranks } from "../format";
+import { fmtNum, rank } from "../format";
 import { Cover } from "../ui";
 import { Chart } from "../entities/Entities";
 import { TILES, type Specs } from "../home/tiles";
@@ -162,13 +162,12 @@ function TopTile({ kind }: { kind: TopKind }) {
 
 function Rows({ kind, items, ranked = true }: { kind: TopKind; items: TopItem[]; ranked?: boolean }) {
   if (!items.length) return <div className="tile-empty">No listens yet</div>;
-  const rk = ranks(items.map((i) => i.plays));
   return (
     <div className="tile-body list">
       {items.map((it, i) => {
         const body = (
           <>
-            {ranked && <span className="list-rank num">{String(rk[i]).padStart(2, "0")}</span>}
+            {ranked && <span className="list-rank num">{rank(i)}</span>}
             <Cover name={it.name} src={it.image} size={36} round={kind === "artists"} />
             <span className="list-main">
               <span className="list-title truncate">{it.name}</span>

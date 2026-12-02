@@ -69,8 +69,9 @@ func TestTopArtistsGroupsMatchedAndRaw(t *testing.T) {
 	if c := get(t, h, "/top/artists?range=all", &out); c != 200 {
 		t.Fatalf("status %d", c)
 	}
-	if len(out.Items) != 2 || out.Items[0].Name != "Loose" || out.Items[0].Plays != 2 ||
-		out.Items[1].Name != "Matched Artist" || out.Items[1].Plays != 2 {
+	// Tied on plays; Matched Artist has more time listened (1.5s against 0.2s).
+	if len(out.Items) != 2 || out.Items[0].Name != "Matched Artist" || out.Items[0].Plays != 2 ||
+		out.Items[1].Name != "Loose" || out.Items[1].Plays != 2 {
 		t.Fatalf("got %+v", out.Items)
 	}
 	var yr struct{ Items []topItem }
@@ -164,5 +165,17 @@ func TestPerDayUsesTheViewersTimeZone(t *testing.T) {
 		if len(out.PerDay) != 2 || out.PerDay[0] != (day{"2026-06-14", 1}) || out.PerDay[1] != (day{"2026-06-15", 2}) {
 			t.Fatalf("tz %q: %+v", tz, out.PerDay)
 		}
+	}
+}
+
+func TestTopTiesGoToRecentPlay(t *testing.T) {
+	h, d := setup(t)
+	ins := `INSERT INTO scrobble(played_at,raw_artist,raw_title) VALUES (?,?,?)`
+	exec(t, d, ins, "2026-06-01T10:00:00.000Z", "Aardvark", "x")
+	exec(t, d, ins, "2026-06-10T10:00:00.000Z", "Zebra", "y")
+	var out struct{ Items []topItem }
+	get(t, h, "/top/artists?range=all", &out)
+	if len(out.Items) != 2 || out.Items[0].Name != "Zebra" {
+		t.Fatalf("same plays and time: the more recent play should lead, got %+v", out.Items)
 	}
 }

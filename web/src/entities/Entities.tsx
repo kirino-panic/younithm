@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 import { ApiError, endpoints, type ArtistAlbum, type Chart as ChartData, type ChartPoint, type Credit, type LibrarySort, type RecordingPage, type Scrobble } from "../api";
 import { useSession } from "../session";
-import { fmtDate, fmtDay, fmtDuration, fmtNum } from "../format";
+import { fmtDate, fmtDay, fmtDuration, fmtNum, rank } from "../format";
 import { Cover, Segmented, useData, useEscape, useTitle, useToast } from "../ui";
 import { EditPanel } from "../admin/EditPanel";
 import { ScrobbleEditor } from "../admin/ScrobbleEditor";
@@ -253,7 +253,7 @@ export function ArtistPage() {
               <Rows empty="No tracks yet." fill>
                 {a.top_tracks.slice(0, TOP_TRACKS).map((t, i) => (
                   <Link key={t.id} to={`/track/${t.id}`} className="list-row">
-                    <span className="list-rank num">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="list-rank num">{rank(i)}</span>
                     <span className="list-main">
                       <span className="list-title truncate">{t.title}</span>
                       <span className="list-bar" aria-hidden><i style={{ width: `${Math.max(2, (t.plays / Math.max(1, a.top_tracks[0].plays)) * 100)}%` }} /></span>

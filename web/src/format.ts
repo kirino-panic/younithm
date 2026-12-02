@@ -25,10 +25,9 @@ export function fmtDuration(ms?: number | null) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-// Ties share a rank: 1, 2, 3, 3, 5.
-export function ranks(plays: number[]) {
-  return plays.map((p) => plays.indexOf(p) + 1);
-}
+// A list position as shown: 01, 02… The server breaks ties, so every row
+// has its own.
+export const rank = (i: number) => String(i + 1).padStart(2, "0");
 
 // Stable hue from a string, for placeholder covers.
 export function hue(s: string) {

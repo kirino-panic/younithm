@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { BarChart3, UserRound, CalendarDays, Clock, ListOrdered, Play, Minus, SlidersHorizontal, Type, type LucideIcon } from "lucide-react";
 import { endpoints, type Range, type TopItem, type TopKind } from "../api";
 import { useNow, useNowPlaying, useOnScrobble } from "./live";
-import { fmtAgo, fmtNum, ranks } from "../format";
+import { fmtAgo, fmtNum, rank } from "../format";
 import { Cover, Segmented, useData } from "../ui";
 import { usePage } from "./PageContext";
 import { useSession } from "../session";
@@ -201,7 +201,6 @@ function TopTile({ t }: { t: TileDef }) {
   const count = topCount(kind);
   const { data, error } = useData(() => endpoints.top(kind, range, count), [kind, range, count]);
   const items = (data?.items || []).slice(0, count);
-  const rk = ranks(items.map((i) => i.plays));
   const href = (i: TopItem) => (i.id ? `/${kindPath[kind]}/${i.id}` : "");
   const bars = (t.opts.bars ?? (kind === "tracks" ? "on" : "off")) === "on"; // relative plays, as on the artist page
   const lead = kind !== "tracks"; // artists and albums: #1 gets the square, 2-5 are rows
@@ -217,7 +216,7 @@ function TopTile({ t }: { t: TileDef }) {
               <div className="top-lead-square">
                 <Cover name={items[0].name} src={items[0].image} size="100%" />
                 <span className="top-lead-text">
-                  <span className="top-lead-rank num">{String(rk[0]).padStart(2, "0")}</span>
+                  <span className="top-lead-rank num">{rank(0)}</span>
                   <span className="top-lead-name">{items[0].name}</span>
                   <span className="top-lead-sub truncate">{items[0].artist ? `${items[0].artist} · ` : ""}{fmtNum(items[0].plays)} plays</span>
                 </span>
@@ -228,7 +227,7 @@ function TopTile({ t }: { t: TileDef }) {
             const idx = n + (lead ? 1 : 0);
             return (
               <MaybeLink key={idx} to={href(i)} className="list-row">
-                <span className="list-rank num">{String(rk[idx]).padStart(2, "0")}</span>
+                <span className="list-rank num">{rank(idx)}</span>
                 <Cover name={i.name} src={i.image} size={36} round={kind === "artists"} />
                 <span className="list-main">
                   <span className="list-title truncate">{i.name}</span>

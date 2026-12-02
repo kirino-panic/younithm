@@ -230,19 +230,23 @@ type topItem struct {
 }
 
 // Matched entities group by id; unmatched scrobbles group by raw strings.
+// Ties on plays go to more time listened, then the more recent play, then
+// the name, so the order is meaningful and stable and every row can take its
+// own rank.
 func topQuery(kind string) (string, bool) {
 	switch kind {
 	case "artists":
 		return `
 SELECT name, aid, NULL, COUNT(*) AS plays FROM (
-  SELECT a.name AS name, a.id AS aid FROM scrobble s
+  SELECT a.name AS name, a.id AS aid, COALESCE(s.duration_played_ms, rec.duration_ms, 0) AS ms, s.played_at AS at FROM scrobble s
     JOIN recording_artist ra ON ra.recording_id = s.recording_id AND ra.role = 'primary'
     JOIN artist a ON a.id = ra.artist_id
+    LEFT JOIN recording rec ON rec.id = s.recording_id
     WHERE s.user_id = 1 AND s.played_at >= ?1 AND s.played_at < ?2
   UNION ALL
-  SELECT s.raw_artist, NULL FROM scrobble s
+  SELECT s.raw_artist, NULL, COALESCE(s.duration_played_ms, 0), s.played_at FROM scrobble s
     WHERE s.user_id = 1 AND s.recording_id IS NULL AND s.played_at >= ?1 AND s.played_at < ?2
-) GROUP BY COALESCE('a' || aid, 'r' || name) ORDER BY plays DESC, name LIMIT ?3`, true
+) GROUP BY COALESCE('a' || aid, 'r' || name) ORDER BY plays DESC, SUM(ms) DESC, MAX(at) DESC, name LIMIT ?3`, true
 	case "tracks":
 		return `
 SELECT COALESCE(rec.title, s.raw_title), s.recording_id,
@@ -251,17 +255,18 @@ SELECT COALESCE(rec.title, s.raw_title), s.recording_id,
 FROM scrobble s LEFT JOIN recording rec ON rec.id = s.recording_id
 WHERE s.user_id = 1 AND s.played_at >= ?1 AND s.played_at < ?2
 GROUP BY COALESCE('r' || s.recording_id, 'u' || s.raw_artist || char(0) || s.raw_title)
-ORDER BY plays DESC, 1 LIMIT ?3`, true
+ORDER BY plays DESC, SUM(COALESCE(s.duration_played_ms, rec.duration_ms, 0)) DESC, MAX(s.played_at) DESC, 1 LIMIT ?3`, true
 	case "albums":
 		return `
 SELECT COALESCE(rel.title, s.raw_album), s.release_id,
   COALESCE(` + names.LineSQL(names.Release, "s.release_id") + `, s.raw_artist),
   COUNT(*) AS plays
 FROM scrobble s LEFT JOIN release rel ON rel.id = s.release_id
+  LEFT JOIN recording rec ON rec.id = s.recording_id
 WHERE s.user_id = 1 AND s.played_at >= ?1 AND s.played_at < ?2 AND COALESCE(rel.title, s.raw_album) IS NOT NULL
   AND COALESCE(rel.title, s.raw_album) <> ''
 GROUP BY COALESCE('r' || s.release_id, 'u' || s.raw_artist || char(0) || s.raw_album)
-ORDER BY plays DESC, 1 LIMIT ?3`, true
+ORDER BY plays DESC, SUM(COALESCE(s.duration_played_ms, rec.duration_ms, 0)) DESC, MAX(s.played_at) DESC, 1 LIMIT ?3`, true
 	}
 	return "", false
 }
