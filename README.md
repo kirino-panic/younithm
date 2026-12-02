@@ -6,6 +6,8 @@ A smarter stats page, for the power listener.
 
 Powered by a ListenBrainz-compatible API so you can scrobble wherever, whenever.
 
+[Check out a live instance.](https://younithm.sisconnoisseur.moe)
+
 ## What makes Younithm special?
 Unlike other scrobblers, Younithm leverages direct connections to streaming services like Spotify and Apple Music, as well as databases like MusicBrainz, to smartly de-duplicate releases and provide the most accurate stats possible.
 
