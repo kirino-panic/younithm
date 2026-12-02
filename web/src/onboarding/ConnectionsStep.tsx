@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { endpoints, type SecretMeta } from "../api";
-import { APPLE_WEB_FLAG, APPLE_WEB_NOTE, KeyFile, PROVIDERS, providerFields } from "../admin/Connections";
+import { APPLE_WEB_FLAG, APPLE_WEB_LABEL, AppleWebLabel, KeyFile, PROVIDERS, providerFields } from "../admin/Connections";
 import { Group, SettingRow, Status, Switch, useData } from "../ui";
 import { useDraft, type ProviderKey } from "./draft";
 import { useSimulated } from "./simulate";
@@ -111,12 +111,10 @@ export function useConnections() {
                 <Switch label={p.name} checked={stored || open} disabled={busy || stored} onChange={toggle} />
               </span>
             </div>
-            {open && p.key === "apple" && <SettingRow label="Experimental web mode">
-              <Switch label="Experimental web mode" disabled={busy} checked={draft.values[APPLE_WEB_FLAG] === "true"}
+            {open && p.key === "apple" && <SettingRow label={<AppleWebLabel />}>
+              <Switch label={APPLE_WEB_LABEL} disabled={busy} checked={draft.values[APPLE_WEB_FLAG] === "true"}
                 onChange={(v) => { setValue(APPLE_WEB_FLAG, v ? "true" : "", p.key); setCheck(p.key); }} />
             </SettingRow>}
-            {open && p.key === "apple" && draft.values[APPLE_WEB_FLAG] === "true" &&
-              <div className="row-setting row-note"><span className="faint">{APPLE_WEB_NOTE}</span></div>}
             {open && !(p.key === "apple" && draft.values[APPLE_WEB_FLAG] === "true") && p.fields.map(([n, label]) => (
               <SettingRow key={n} label={label}>
                 {n === "apple.private_key"

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { endpoints, withStepUp, ApiError, type SecretMeta } from "../api";
-import { ActionRow, Group, SettingRow, Status, Switch, useData, usePasswordPrompt, useToast } from "../ui";
+import { ActionRow, Group, InfoTip, SettingRow, Status, Switch, useData, usePasswordPrompt, useToast } from "../ui";
 import { useSession } from "../session";
 import { CopyField, listenBrainzUrl, tokenOk } from "../onboarding/scrobble";
 import { AdminHead } from "./AdminLayout";
@@ -12,10 +12,15 @@ export const PROVIDERS = [
 ] as const;
 
 export const APPLE_WEB_FLAG = "apple.web_token_enabled";
-export const APPLE_WEB_NOTE = "Uses Apple's web player without developer credentials. Experimental: depends on Apple's website and may stop working without notice.";
+export const APPLE_WEB_LABEL = "Authless (Experimental)";
+export const APPLE_WEB_NOTE = "Uses the public Apple Music API to retrieve and enrich metadata. This is experimental and may break at any time.";
+
+export function AppleWebLabel() {
+  return <>{APPLE_WEB_LABEL}<InfoTip label="About Authless (Experimental)" text={APPLE_WEB_NOTE} /></>;
+}
 
 export function providerFields(p: (typeof PROVIDERS)[number], values: Record<string, string>): readonly (readonly [string, string])[] {
-  return p.key === "apple" && values[APPLE_WEB_FLAG] === "true" ? [[APPLE_WEB_FLAG, "Experimental web mode"]] : p.fields;
+  return p.key === "apple" && values[APPLE_WEB_FLAG] === "true" ? [[APPLE_WEB_FLAG, APPLE_WEB_LABEL]] : p.fields;
 }
 
 export function Connections() {
@@ -101,17 +106,15 @@ function Provider({ name, apple, webMeta, fields, onSaved }: { name: string; app
   if (connected) {
     return (
       <Group title={name}>
-        <SettingRow label="Status"><Status ok label={webMeta?.set ? "Experimental web mode enabled" : "Connected"} /></SettingRow>
-        {apple && <SettingRow label="Experimental web mode"><Switch label="Experimental web mode" checked={!!webMeta?.set} disabled={busy} onChange={changeMode} /></SettingRow>}
-        {webMeta?.set && <div className="row-setting row-note"><span className="faint">{APPLE_WEB_NOTE}</span></div>}
+        <SettingRow label="Status"><Status ok label="Connected" /></SettingRow>
+        {apple && <SettingRow label={<AppleWebLabel />}><Switch label={APPLE_WEB_LABEL} checked={!!webMeta?.set} disabled={busy} onChange={changeMode} /></SettingRow>}
         <ActionRow danger disabled={busy} onClick={remove}>Remove</ActionRow>
       </Group>
     );
   }
   return (
     <Group title={name}>
-      {apple && <SettingRow label="Experimental web mode"><Switch label="Experimental web mode" checked={webMode} disabled={busy} onChange={setWebMode} /></SettingRow>}
-      {apple && webMode && <div className="row-setting row-note"><span className="faint">{APPLE_WEB_NOTE}</span></div>}
+      {apple && <SettingRow label={<AppleWebLabel />}><Switch label={APPLE_WEB_LABEL} checked={webMode} disabled={busy} onChange={setWebMode} /></SettingRow>}
       {(!webMode ? fields : []).map((f) => {
         const placeholder = f.meta?.set ? `Set · ends ${f.meta.hint || "…"}` : f.name === "musicbrainz.contact" ? "Email or site URL" : "";
         const set = (v: string) => setValues({ ...values, [f.name]: v });

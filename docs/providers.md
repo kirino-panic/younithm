@@ -15,7 +15,7 @@ Credentials are entered under **Admin → Connections** and stored encrypted (se
 
 ### Experimental Apple Music web mode
 
-In onboarding or **Admin → Connections → Apple Music**, enable **Experimental web mode** and connect. No developer credentials are needed. Existing connections can switch this mode on or off while keeping their saved developer credentials. Disabling web mode resumes developer authentication when those credentials are present; otherwise Apple Music is unconfigured. **Remove** deletes the flag and saved developer credentials.
+In onboarding or **Admin → Connections → Apple Music**, enable **Authless (Experimental)** and connect. No developer credentials are needed. Existing connections can switch this mode on or off while keeping their saved developer credentials. Disabling web mode resumes developer authentication when those credentials are present; otherwise Apple Music is unconfigured. **Remove** deletes the flag and saved developer credentials.
 
 This mode depends on Apple's website and may stop working without notice. It is an unofficial catalog-only connection, with no user library or playback access. The server fetches `music.apple.com/us/new`, discovers its current `/assets/index*.js` entry bundle, and selects an embedded ES256 JWT with issuer `AMPWebPlay`. It sends catalog requests to the existing Apple Music API with `Origin: https://music.apple.com`, emulating the web player's origin. The December 2, 2026 feasibility probe required this header; discovery of a token alone was insufficient. Technical acceptance does not establish permission for third-party reuse.
 
