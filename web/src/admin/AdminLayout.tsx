@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { NavLink, Outlet, useNavigate, useOutletContext } from "react-router-dom";
-import { AtSign, CheckCheck, LogOut, Plug, Settings as SettingsIcon, Upload, X } from "lucide-react";
+import { AtSign, CheckCheck, Info, LogOut, Plug, Settings as SettingsIcon, Upload, X } from "lucide-react";
 import { endpoints } from "../api";
 import { useSession } from "../session";
 import { useData, useEscape, useTitle } from "../ui";
@@ -36,6 +36,7 @@ export function AdminLayout({ closeTo }: { closeTo: string }) {
               </NavLink>
             ))}
             <div style={{ flex: 1 }} />
+            <NavLink to="about" className={({ isActive }) => (isActive ? "active" : "")}><Info size={17} strokeWidth={1.8} /><span>About</span></NavLink>
             <a href="#" onClick={(e) => { e.preventDefault(); signOut(); }}><LogOut size={17} strokeWidth={1.8} /><span>Sign out</span></a>
           </nav>
           <main className="admin-main">

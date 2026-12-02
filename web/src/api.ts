@@ -262,7 +262,7 @@ export const endpoints = {
     api.get<{ total: number; items: LibraryItem[] }>(`/api/v1/library/tracks?artist=${artist}&sort=${sort}&limit=60&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   library: (kind: LibraryKind, sort: LibrarySort, q: string, offset = 0) =>
     api.get<{ total: number; items: LibraryItem[] }>(`/api/v1/library/${kind}?sort=${sort}&limit=60&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
-  site: () => api.get<{ sections: Record<string, boolean>; clock?: Clock }>("/api/v1/site"),
+  site: () => api.get<{ sections: Record<string, boolean>; clock?: Clock; version?: string }>("/api/v1/site"),
   setClock: (clock: Clock) => api.put<{ clock: Clock }>("/api/v1/admin/settings/clock", { clock }),
   // tz: per_day is counted in the viewer's days, so "today" is theirs.
   // week, month and year take at (any day inside); custom takes from and to.

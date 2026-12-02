@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"younithm/internal/auth"
+	"younithm/internal/version"
 )
 
 // Gate returns middleware that answers 404 to anonymous visitors while
@@ -30,7 +31,7 @@ func (s *Store) Gate(section string) func(http.Handler) http.Handler {
 
 // Mount registers:
 //
-//	GET /api/v1/site                        public  section visibility, clock format
+//	GET /api/v1/site                        public  section visibility, clock format, version
 //	GET /api/v1/admin/settings              session section list with public flags
 //	PUT /api/v1/admin/settings/visibility   session {"sections":{"scrobbles":false}}
 func Mount(r chi.Router, s *Store) {
@@ -46,7 +47,7 @@ func Mount(r chi.Router, s *Store) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
-		writeJSON(w, http.StatusOK, map[string]any{"sections": vis, "clock": clock})
+		writeJSON(w, http.StatusOK, map[string]any{"sections": vis, "clock": clock, "version": version.Version})
 	})
 
 	r.Group(func(r chi.Router) {

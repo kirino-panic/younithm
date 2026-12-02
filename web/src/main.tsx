@@ -23,6 +23,7 @@ import { RecapPage } from "./recap/Recap";
 import { Connections } from "./admin/Connections";
 import { Social } from "./admin/Social";
 import { Settings } from "./admin/Settings";
+import { AboutPage } from "./shell/About";
 import { Login, Setup } from "./admin/Auth";
 import { Welcome } from "./onboarding/Welcome";
 
@@ -93,6 +94,7 @@ function AppRoutes() {
             <Route path="library" element={<Navigate to="/library" replace />} />
             <Route path="connections" element={<Connections />} />
             <Route path="social" element={<Social />} />
+            <Route path="about" element={<AboutPage />} />
             <Route path="*" element={<Navigate to="/admin/settings" replace />} />
           </Route>
         </Routes>
