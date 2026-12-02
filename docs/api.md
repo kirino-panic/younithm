@@ -56,6 +56,7 @@ Each is subject to its visibility toggle and the per-IP rate limit.
 | `GET /api/v1/recent` | Latest listens (`limit`) |
 | `GET /api/v1/top/{kind}` | Top `artists`, `tracks` or `albums` (`range`, `limit`) |
 | `GET /api/v1/stats` | Totals for a range (`range`) |
+| `GET /api/v1/recap` | Recap of a calendar period (`period`, `tz`, `from`, `to`); see below |
 | `GET /api/v1/scrobbles` | Scrobble list, newest first (`limit` 1–200, `cursor`, `q`, `from`, `to`, `source`); returns `items`, `next_cursor`, `total` |
 | `GET /api/v1/artists/{id}`, `/releases/{id}`, `/recordings/{id}` | Entity pages |
 | `GET /api/v1/recordings/{id}/history` | Every play of a recording |
@@ -64,6 +65,8 @@ Each is subject to its visibility toggle and the per-IP rate limit.
 | `GET /healthz` | Health check |
 
 `range` is `all` (default), `week`, `month`, `year` or `latest_week` (the seven days up to the newest listen).
+
+`/recap` takes `period` = `last_week` (Monday to Sunday), `last_month`, `last_year`, `this_year` (up to today) or `custom` with `from` and `to` as inclusive `YYYY-MM-DD` dates. Days are counted in `tz`, an IANA zone (UTC when missing or unknown). It returns the period's `from`/`to`, the `previous` period it's compared with (the same length just before; for `this_year`, last year up to the same date), `totals` and `previous_totals` (`plays`, `distinct_tracks`, `distinct_artists`, `listened_ms`), the top 5 `artists`, `tracks` and `albums`, `discoveries` (matched artists and tracks first heard in the period: counts plus the top 5 of each), `per_day`, `per_hour` (24 counts), `busiest_day` and `longest_streak` (both `null` for an empty period). Results are cached until a new listen arrives or for up to 5 minutes.
 
 A now-playing entry expires at its start plus the track's duration (plus 10 s), or after 5 minutes when no duration was sent. Scrobbling the track doesn't clear it, since clients scrobble partway through.
 

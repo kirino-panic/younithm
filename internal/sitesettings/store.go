@@ -22,6 +22,7 @@ var Sections = []Section{
 	{"recent", "Recent listens"},
 	{"top", "Top artists and tracks"},
 	{"stats", "Stats"},
+	{"recap", "Recap"},
 	{"library", "Artist, album and track pages"},
 }
 

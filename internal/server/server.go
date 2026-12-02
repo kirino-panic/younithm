@@ -419,7 +419,7 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 		backfill.Mount(r, auth.RequireSession) // identity backfill
 		st := stats.New(pools.Read).WithNames(nm)
 		st.Mount(r, stats.Gates{
-			Recent: public("recent"), Top: public("top"), Stats: public("stats"),
+			Recent: public("recent"), Top: public("top"), Stats: public("stats"), Recap: public("recap"),
 		})
 		st.MountLibrary(r, public("library"), site.Gate("recent"))
 	})
