@@ -338,11 +338,11 @@ func TestBlueskyToken(t *testing.T) {
 	if desc() != "new top\nhello\n"+M+"🎧 Utada – First Love"+M+"\nbye and more" {
 		t.Fatalf("bio = %q", desc())
 	}
-	// Nothing playing: only the invisible marks stay.
+	// Nothing playing: the line goes, only invisible characters stay.
 	if err := applyBluesky(ctx, b, DefaultBioTemplate, nil, false); err != nil {
 		t.Fatal(err)
 	}
-	if desc() != "new top\nhello\n"+M+M+"\nbye and more" {
+	if desc() != "new top\nhello"+M+brokeBefore+M+"\nbye and more" {
 		t.Fatalf("idle bio = %q", desc())
 	}
 	// The token typed somewhere else wins; the old spot goes.
@@ -350,7 +350,7 @@ func TestBlueskyToken(t *testing.T) {
 	if err := applyBluesky(ctx, b, DefaultBioTemplate, track("A", "B"), false); err != nil {
 		t.Fatal(err)
 	}
-	if desc() != M+"🎧 A – B"+M+" first\nnew top\nhello\n\nbye and more" {
+	if desc() != M+"🎧 A – B"+M+" first\nnew top\nhello\nbye and more" {
 		t.Fatalf("moved bio = %q", desc())
 	}
 	// Disconnecting takes it out, marks and all.
@@ -361,6 +361,46 @@ func TestBlueskyToken(t *testing.T) {
 	n := len(f.swaps)
 	if err := applyBluesky(ctx, b, DefaultBioTemplate, track("A", "B"), false); err != errNoSpot || len(f.swaps) != n {
 		t.Fatalf("err = %v, writes %d", err, len(f.swaps)-n)
+	}
+}
+
+func TestSpotCollapses(t *testing.T) {
+	song := track("A", "B")
+	put := func(s string, tr *Song) string {
+		t.Helper()
+		out, err := place(s, "{title}", tr, bioMax, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	p := M + "B" + M
+	for _, c := range []struct{ bio, playing, idle string }{
+		{"a\n{younithm}\nb", "a\n" + p + "\nb", "a" + M + brokeBefore + M + "\nb"},
+		{"{younithm}\nb", p + "\nb", M + brokeAfter + M + "b"},
+		{"a\n{younithm}", "a\n" + p, "a" + M + brokeBefore + M},
+		{"a\n\n{younithm}", "a\n\n" + p, "a\n" + M + brokeBefore + M},
+		{"a\r\n{younithm}\r\nb", "a\r\n" + p + "\r\nb", "a" + M + brokeBefore + M + "\r\nb"},
+		{"{younithm}", p, M + M},
+		{"a {younithm}\nb", "a " + p + "\nb", "a " + M + M + "\nb"},
+	} {
+		idle := put(c.bio, nil)
+		if idle != c.idle || put(idle, nil) != idle {
+			t.Errorf("%q idle = %q, again %q", c.bio, idle, put(idle, nil))
+		}
+		want := strings.ReplaceAll(c.playing, "a\r\n"+M, "a\n"+M) // a restored break is plain
+		if got := put(idle, song); got != want {
+			t.Errorf("%q resumed = %q", c.bio, got)
+		}
+		if got := put(c.bio, song); got != c.playing || put(got, nil) != c.idle {
+			t.Errorf("%q playing = %q, then %q", c.bio, got, put(got, nil))
+		}
+	}
+	// Disconnecting leaves no empty line.
+	for _, s := range []string{"a\n" + p + "\nb", "a" + M + brokeBefore + M + "\nb"} {
+		if got, err := place(s, "", nil, bioMax, true); err != nil || got != "a\nb" {
+			t.Errorf("remove %q: %q %v", s, got, err)
+		}
 	}
 }
 

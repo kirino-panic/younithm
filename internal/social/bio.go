@@ -81,42 +81,85 @@ const Token = "{younithm}"
 // mark is U+2063 INVISIBLE SEPARATOR: no width, and nobody types it.
 const mark = "\u2063"
 
+// A spot alone on its line takes one line break with it while it's empty.
+// One of these between the marks says which side to put it back on.
+const (
+	brokeBefore = "\u2064" // INVISIBLE PLUS
+	brokeAfter  = "\u2062" // INVISIBLE TIMES
+)
+
 // errNoSpot means neither the token nor a marked spot is there.
 var errNoSpot = errors.New("no {younithm} spot")
 
 // spot splits s around the now-playing spot: the token when there is one
 // (an older marked spot is then dropped, so there is only ever one), else
-// the marked section.
+// the marked section. A line break given up while empty is back in before
+// or after.
 func spot(s string) (before, after string, ok bool) {
-	if i := strings.Index(s, Token); i >= 0 {
-		return dropMarked(s[:i]), dropMarked(s[i+len(Token):]), true
+	if strings.Contains(s, Token) {
+		before, after, _ = strings.Cut(dropMarked(s), Token)
+		return before, after, true
 	}
-	i := strings.Index(s, mark)
-	if i < 0 {
+	before, rest, ok := strings.Cut(s, mark)
+	if !ok {
 		return "", "", false
 	}
-	rest := s[i+len(mark):]
-	if j := strings.Index(rest, mark); j >= 0 {
-		return s[:i], rest[j+len(mark):], true
+	inside, after, paired := strings.Cut(rest, mark)
+	if !paired {
+		return before, rest, true // one mark left: the spot is there
 	}
-	return s[:i], rest, true // one mark left: the spot is there
+	// Nothing to separate the spot from if the owner has since cut that side.
+	switch {
+	case inside == brokeBefore && before != "":
+		before += "\n"
+	case inside == brokeAfter && after != "":
+		after = "\n" + after
+	}
+	return before, after, true
 }
 
-// dropMarked removes a marked section (or a stray mark) from s.
+// dropMarked removes a marked section (or a stray mark) from s, along with
+// its line if nothing else is on it.
 func dropMarked(s string) string {
-	i := strings.Index(s, mark)
-	if i < 0 {
+	before, rest, ok := strings.Cut(s, mark)
+	if !ok {
 		return s
 	}
-	rest := s[i+len(mark):]
-	if j := strings.Index(rest, mark); j >= 0 {
-		return s[:i] + rest[j+len(mark):]
+	inside, after, paired := strings.Cut(rest, mark)
+	if !paired || strings.Contains(inside, Token) { // keep a token typed inside
+		return before + strings.Replace(rest, mark, "", 1)
 	}
-	return s[:i] + rest
+	before, after, _ = collapse(before, after)
+	return before + after
+}
+
+// breakAt is the length of the line break s starts with, 0 if none.
+func breakAt(s string) int {
+	switch {
+	case strings.HasPrefix(s, "\n"):
+		return 1
+	case strings.HasPrefix(s, "\r\n"):
+		return 2
+	}
+	return 0
+}
+
+// collapse takes one line break from around a spot that has its line to
+// itself. broke says which, "" if neither.
+func collapse(before, after string) (b, a, broke string) {
+	alone := (before == "" || strings.HasSuffix(before, "\n")) && (after == "" || breakAt(after) > 0)
+	switch {
+	case alone && before != "":
+		return strings.TrimSuffix(strings.TrimSuffix(before, "\n"), "\r"), after, brokeBefore
+	case alone && after != "":
+		return before, after[breakAt(after):], brokeAfter
+	}
+	return before, after, ""
 }
 
 // place puts text in s's spot, cutting the track's names to keep s within
-// max runes. remove takes the spot out altogether, marks too.
+// max runes. With nothing to show, a spot alone on its line gives up the
+// line. remove takes the spot out altogether, marks too.
 func place(s, tmpl string, t *Song, max int, remove bool) (string, error) {
 	before, after, ok := spot(s)
 	if !ok {
@@ -126,10 +169,13 @@ func place(s, tmpl string, t *Song, max int, remove bool) (string, error) {
 		return s, errNoSpot
 	}
 	if remove {
+		before, after, _ = collapse(before, after)
 		return before + after, nil
 	}
 	text := ""
-	if t != nil {
+	if t == nil {
+		before, after, text = collapse(before, after)
+	} else {
 		room := max - utf8.RuneCountInString(before) - utf8.RuneCountInString(after) - 2
 		if text = fitLine(tmpl, *t, room); text == "" {
 			return s, errTooLong
