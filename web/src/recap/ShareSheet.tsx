@@ -136,9 +136,12 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
           <button className="btn btn-plain btn-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className={`share-main${mode === "grid" ? " share-main-grid" : ""}`}>
-          {mode === "grid"
-            ? <GridPreview r={r} opts={opts} grid={grid} sig={sig} />
-            : <Card className="share-preview" v={v} r={r} opts={opts} sig={sig} scale={0.5} />}
+          {/* A fixed-size stage, so the sheet keeps its size whatever the image's shape. */}
+          <div className={`share-stage${mode === "cards" ? " share-stage-card" : ""}`}>
+            {mode === "grid"
+              ? <GridPreview r={r} opts={opts} grid={grid} sig={sig} />
+              : <Card className="share-preview" v={v} r={r} opts={opts} sig={sig} scale={0.5} />}
+          </div>
           <div className="share-side">
             {mode === "grid" ? (
               <>
@@ -181,8 +184,8 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
               </div>
             </div>
             <label className="row-setting">
-              <span className="muted">Site link</span>
-              <Switch label="Site link" checked={link} onChange={setLink} />
+              <span className="muted">Show URL</span>
+              <Switch label="Show URL" checked={link} onChange={setLink} />
             </label>
             <div className="share-actions">
               {canShareFiles && <button className="btn" disabled={busy} onClick={() => act([v], false)}><Download size={16} />Save</button>}
@@ -229,7 +232,7 @@ function GridPreview({ r, opts, grid, sig }: { r: Recap; opts: CardOpts; grid: G
     const c = ref.current;
     if (c) drawGrid(c, r, opts, grid, 0.6);
   }, [r, sig, g]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <canvas ref={ref} className="share-preview share-preview-grid" aria-hidden />;
+  return <canvas ref={ref} className="share-preview" aria-hidden />;
 }
 
 // The menu under a split button's chevron. Escape or a click outside closes it.
