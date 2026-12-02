@@ -915,6 +915,16 @@ a.search-all:hover { color: var(--accent); }
 .share-swatch[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Save and Share stay in the bottom right corner. */
 .share-actions { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: flex-end; margin-top: auto; padding-top: var(--s2); }
+/* The entries editor takes the options' place; its list scrolls. */
+.share-entries { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.share-entries-head { display: flex; align-items: center; gap: var(--s2); padding-bottom: var(--s2); border-bottom: 1px solid var(--sep); margin-bottom: var(--s2); }
+.share-entries-head h4 { flex: 1; font-size: var(--t-footnote); }
+.share-entries-list { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.share-entries-list section + section, .share-entries-list ul + .recap-sub { margin-top: var(--s3); }
+.share-entries-list ul { list-style: none; margin: 0; padding: 0; }
+.share-entry { display: flex; align-items: center; gap: var(--s2); min-height: 40px; }
+.share-entry .list-main { flex: 1; font-size: var(--t-footnote); }
+.share-entry-out > :not(button) { opacity: 0.5; }
 /* A primary button with a chevron for related actions. */
 .split { position: relative; display: inline-flex; }
 .split > .btn:first-child:not(:last-of-type) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
@@ -931,6 +941,7 @@ a.search-all:hover { color: var(--accent); }
   /* The preview takes what the options leave. */
   .share-stage, .share-stage-card { height: auto; width: 100%; flex: 1 1 0; min-height: 160px; }
   .share-side { flex: none; }
+  .share-side:has(> .share-entries) { height: 45%; }
 }
 
 /* Social settings. */

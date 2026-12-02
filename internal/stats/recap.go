@@ -168,10 +168,11 @@ type recap struct {
 	LongestStreak *streak     `json:"longest_streak"`
 }
 
-// How many entries the top lists and the discovery lists hold. The top
-// lists fill a 5 × 5 share grid; the page and cards show the first ten.
+// How many entries the top lists and the discovery lists hold. The page and
+// cards show the first ten and the largest share grid 25; the rest move up
+// when entries are left out of an image.
 const (
-	recapTop      = 25
+	recapTop      = 50
 	recapDiscover = 5
 )
 

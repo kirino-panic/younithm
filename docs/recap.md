@@ -54,6 +54,8 @@ The Share button opens a sheet of portrait cards, 1080 × 1920 PNGs:
 
 Every card has the owner's name and the period at the top ("Uni's November 2026"), their profile picture on the right when one is set, and "Younithm" at the bottom.
 
+Entries in the share sheet leaves artists, tracks or albums out of the images: remove one and those behind it move up. A removal applies to every image with that list, covers only the entry removed (not an artist's tracks or albums), and lasts until the sheet closes. The page, the figures and Bluesky posts don't change. Each top list holds 50 entries to move up from.
+
 A card with nothing to show is left out. Each card can use the page theme's background, a dark style or a light one, and can carry a link to the site. Cards always use Inter, whatever the theme's font.
 
 An image background becomes a gradient on the card: the main colour of the image's top third and of its bottom third, dimmed like the page. An image on another site that doesn't allow reading it (CORS) can't be sampled, so its cards use the dark style; uploaded images always work.

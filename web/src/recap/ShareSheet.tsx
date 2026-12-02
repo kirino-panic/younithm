@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Download, Share, X } from "lucide-react";
 import { basePath, endpoints, type Recap } from "../api";
 import { Modal, Segmented, Switch, useData, useEscape, useToast } from "../ui";
@@ -8,6 +8,7 @@ import { fmtRange, isoDay } from "./tiles";
 import { imageGradient, readable } from "./color";
 import { cardBlob, drawCard, VARIANTS, variantsFor, type CardOpts, type Palette, type Variant } from "./cards";
 import { drawGrid, GRID_SIZES, type GridCaptions, type GridKind, type GridOpts } from "./grid";
+import { cardLists, Entries, gridLists, leaveOut } from "./Entries";
 
 type Mode = "cards" | "grid";
 const CAPTIONS: { value: GridCaptions; label: string }[] = [{ value: "none", label: "None" }, { value: "tiles", label: "On tiles" }, { value: "list", label: "List" }];
@@ -90,6 +91,10 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
   const [mode, setMode] = useState<Mode>("cards");
   const [grid, setGrid] = useState<GridOpts>({ kind: kinds[0] ?? "albums", size: 3, captions: "none" });
   const setG = (g: Partial<GridOpts>) => setGrid((x) => ({ ...x, ...g }));
+  // Entries left out of the images, only while the sheet is open.
+  const [out, setOut] = useState<ReadonlySet<string>>(new Set<string>());
+  const [editing, setEditing] = useState(false);
+  const shown = useMemo(() => leaveOut(r, out), [r, out]);
   const image = useImageColors(page.doc.theme);
   const opts: CardOpts = {
     palette: palette(style, page.doc.theme, page.accent, image),
@@ -102,12 +107,12 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
 
   const files = async (vs: Variant[]) => Promise.all(vs.map(async (x) => {
     const c = document.createElement("canvas");
-    await drawCard(c, x, r, opts);
+    await drawCard(c, x, shown, opts);
     return new File([await cardBlob(c)], `flashback-${r.period}-${x}.png`, { type: "image/png" });
   }));
   const gridFile = async () => {
     const c = document.createElement("canvas");
-    await drawGrid(c, r, opts, grid);
+    await drawGrid(c, shown, opts, grid);
     return [new File([await cardBlob(c)], `flashback-${r.period}-${grid.kind}-${grid.size}x${grid.size}.png`, { type: "image/png" })];
   };
 
@@ -139,54 +144,64 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
           {/* A fixed-size stage, so the sheet keeps its size whatever the image's shape. */}
           <div className={`share-stage${mode === "cards" ? " share-stage-card" : ""}`}>
             {mode === "grid"
-              ? <GridPreview r={r} opts={opts} grid={grid} sig={sig} />
-              : <Card className="share-preview" v={v} r={r} opts={opts} sig={sig} scale={0.5} />}
+              ? <GridPreview r={shown} opts={opts} grid={grid} sig={sig} />
+              : <Card className="share-preview" v={v} r={shown} opts={opts} sig={sig} scale={0.5} />}
           </div>
           <div className="share-side">
-            {mode === "grid" ? (
-              <>
-                {kinds.length > 1 && (
-                  <div className="row-setting">
-                    <span className="muted">Show</span>
-                    <Segmented label="Show" value={grid.kind} onChange={(kind) => setG({ kind })} options={[{ value: "albums", label: "Albums" }, { value: "artists", label: "Artists" }]} />
-                  </div>
-                )}
-                <div className="row-setting">
-                  <span className="muted">Size</span>
-                  <Segmented label="Size" value={String(grid.size)} onChange={(n) => setG({ size: Number(n) as GridOpts["size"] })}
-                    options={GRID_SIZES.map((n) => ({ value: String(n), label: `${n}×${n}` }))} />
-                </div>
-                <div className="row-setting">
-                  <span className="muted">Captions</span>
-                  <Segmented label="Captions" value={grid.captions} onChange={(captions) => setG({ captions })} options={CAPTIONS} />
-                </div>
-              </>
+            {editing ? (
+              <Entries r={r} lists={mode === "grid" ? gridLists(grid) : cardLists(v)} out={out} onChange={setOut} onDone={() => setEditing(false)} />
             ) : (
-            <div className="share-thumbs" role="radiogroup" aria-label="Image">
-              {variants.map((x) => (
-                <button key={x} type="button" role="radio" aria-checked={x === v} className="share-thumb" onClick={() => setV(x)}>
-                  <Card v={x} r={r} opts={opts} sig={sig} scale={0.15} />
-                  <span>{VARIANTS.find((o) => o.value === x)!.label}</span>
-                </button>
-              ))}
-            </div>
-            )}
-            <div className="row-setting">
-              <span className="muted">Style</span>
-              <div className="share-swatches" role="radiogroup" aria-label="Style">
-                {STYLES.map((s) => {
-                  const p = palette(s.value, page.doc.theme, page.accent, image);
-                  return (
-                    <button key={s.value} type="button" role="radio" aria-checked={style === s.value} aria-label={s.label} title={s.label}
-                      className="share-swatch" style={{ background: `linear-gradient(160deg, ${p.bg}, ${p.bg2})` }} onClick={() => setStyle(s.value)} />
-                  );
-                })}
+              <>
+              {mode === "grid" ? (
+                <>
+                  {kinds.length > 1 && (
+                    <div className="row-setting">
+                      <span className="muted">Show</span>
+                      <Segmented label="Show" value={grid.kind} onChange={(kind) => setG({ kind })} options={[{ value: "albums", label: "Albums" }, { value: "artists", label: "Artists" }]} />
+                    </div>
+                  )}
+                  <div className="row-setting">
+                    <span className="muted">Size</span>
+                    <Segmented label="Size" value={String(grid.size)} onChange={(n) => setG({ size: Number(n) as GridOpts["size"] })}
+                      options={GRID_SIZES.map((n) => ({ value: String(n), label: `${n}×${n}` }))} />
+                  </div>
+                  <div className="row-setting">
+                    <span className="muted">Captions</span>
+                    <Segmented label="Captions" value={grid.captions} onChange={(captions) => setG({ captions })} options={CAPTIONS} />
+                  </div>
+                </>
+              ) : (
+              <div className="share-thumbs" role="radiogroup" aria-label="Image">
+                {variants.map((x) => (
+                  <button key={x} type="button" role="radio" aria-checked={x === v} className="share-thumb" onClick={() => setV(x)}>
+                    <Card v={x} r={shown} opts={opts} sig={sig} scale={0.15} />
+                    <span>{VARIANTS.find((o) => o.value === x)!.label}</span>
+                  </button>
+                ))}
               </div>
-            </div>
-            <label className="row-setting">
-              <span className="muted">Show URL</span>
-              <Switch label="Show URL" checked={link} onChange={setLink} />
-            </label>
+              )}
+              <div className="row-setting">
+                <span className="muted">Style</span>
+                <div className="share-swatches" role="radiogroup" aria-label="Style">
+                  {STYLES.map((s) => {
+                    const p = palette(s.value, page.doc.theme, page.accent, image);
+                    return (
+                      <button key={s.value} type="button" role="radio" aria-checked={style === s.value} aria-label={s.label} title={s.label}
+                        className="share-swatch" style={{ background: `linear-gradient(160deg, ${p.bg}, ${p.bg2})` }} onClick={() => setStyle(s.value)} />
+                    );
+                  })}
+                </div>
+              </div>
+              <label className="row-setting">
+                <span className="muted">Show URL</span>
+                <Switch label="Show URL" checked={link} onChange={setLink} />
+              </label>
+              <div className="row-setting">
+                <span className="muted">Entries</span>
+                <button type="button" className="btn" onClick={() => setEditing(true)}>{out.size ? `${out.size} removed` : "Edit"}</button>
+              </div>
+              </>
+            )}
             <div className="share-actions">
               {canShareFiles && <button className="btn" disabled={busy} onClick={() => act([v], false)}><Download size={16} />Save</button>}
               {/* The selected card; all of them sit behind the chevron. */}
@@ -214,24 +229,34 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
   );
 }
 
-// One card, redrawn when anything it shows changes (sig).
-function Card({ v, r, opts, sig, scale, className }: { v: Variant; r: Recap; opts: CardOpts; sig: string; scale: number; className?: string }) {
+// A canvas redrawn when deps change. Drawing waits for artwork, so it happens
+// off screen and only the newest result is shown.
+function useDrawn(draw: (c: HTMLCanvasElement) => Promise<void>, deps: unknown[]) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const c = ref.current;
-    if (c) drawCard(c, v, r, opts, scale);
-  }, [v, r, sig, scale]); // eslint-disable-line react-hooks/exhaustive-deps
+    let live = true;
+    const off = document.createElement("canvas");
+    draw(off).then(() => {
+      const c = ref.current;
+      if (!live || !c) return;
+      c.width = off.width;
+      c.height = off.height;
+      c.getContext("2d")!.drawImage(off, 0, 0);
+    });
+    return () => { live = false; };
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  return ref;
+}
+
+// One card, redrawn when anything it shows changes (sig).
+function Card({ v, r, opts, sig, scale, className }: { v: Variant; r: Recap; opts: CardOpts; sig: string; scale: number; className?: string }) {
+  const ref = useDrawn((c) => drawCard(c, v, r, opts, scale), [v, r, sig, scale]);
   return <canvas ref={ref} className={className} aria-hidden />;
 }
 
 // The grid as it will be saved, redrawn when anything it shows changes.
 function GridPreview({ r, opts, grid, sig }: { r: Recap; opts: CardOpts; grid: GridOpts; sig: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const g = JSON.stringify(grid);
-  useEffect(() => {
-    const c = ref.current;
-    if (c) drawGrid(c, r, opts, grid, 0.6);
-  }, [r, sig, g]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ref = useDrawn((c) => drawGrid(c, r, opts, grid, 0.6), [r, sig, JSON.stringify(grid)]);
   return <canvas ref={ref} className="share-preview" aria-hidden />;
 }
 
