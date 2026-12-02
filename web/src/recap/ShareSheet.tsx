@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Download, Share, X } from "lucide-react";
 import { basePath, endpoints, type Recap } from "../api";
-import { Modal, Switch, useData, useEscape, useToast } from "../ui";
+import { Modal, Segmented, Switch, useData, useEscape, useToast } from "../ui";
 import { usePage } from "../home/PageContext";
 import type { Theme } from "../home/doc";
 import { fmtRange, isoDay } from "./tiles";
 import { imageGradient, readable } from "./color";
 import { cardBlob, drawCard, VARIANTS, variantsFor, type CardOpts, type Palette, type Variant } from "./cards";
+import { drawGrid, GRID_SIZES, type GridCaptions, type GridKind, type GridOpts } from "./grid";
+
+type Mode = "cards" | "grid";
+const CAPTIONS: { value: GridCaptions; label: string }[] = [{ value: "none", label: "None" }, { value: "tiles", label: "On tiles" }, { value: "list", label: "List" }];
 
 type Style = "theme" | "dark" | "light";
 const STYLES: { value: Style; label: string }[] = [{ value: "theme", label: "Theme" }, { value: "dark", label: "Dark" }, { value: "light", label: "Light" }];
@@ -82,6 +86,10 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
   const [link, setLink] = useState(true);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
+  const kinds = (["albums", "artists"] as GridKind[]).filter((k) => r.top[k].length > 0);
+  const [mode, setMode] = useState<Mode>("cards");
+  const [grid, setGrid] = useState<GridOpts>({ kind: kinds[0] ?? "albums", size: 3, captions: "none" });
+  const setG = (g: Partial<GridOpts>) => setGrid((x) => ({ ...x, ...g }));
   const image = useImageColors(page.doc.theme);
   const opts: CardOpts = {
     palette: palette(style, page.doc.theme, page.accent, image),
@@ -97,12 +105,18 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
     await drawCard(c, x, r, opts);
     return new File([await cardBlob(c)], `flashback-${r.period}-${x}.png`, { type: "image/png" });
   }));
+  const gridFile = async () => {
+    const c = document.createElement("canvas");
+    await drawGrid(c, r, opts, grid);
+    return [new File([await cardBlob(c)], `flashback-${r.period}-${grid.kind}-${grid.size}x${grid.size}.png`, { type: "image/png" })];
+  };
 
+  // vs: the cards to make; the grid when in Grid.
   const act = async (vs: Variant[], share: boolean) => {
     if (busy) return;
     setBusy(true);
     try {
-      const fs = await files(vs);
+      const fs = mode === "grid" ? await gridFile() : await files(vs);
       if (share && canShareFiles) {
         try { await navigator.share({ files: fs }); } catch (e) { if ((e as Error).name !== "AbortError") throw e; }
       } else fs.forEach(download);
@@ -118,11 +132,33 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
       <div className="share">
         <div className="share-head">
           <h3>Share flashback</h3>
+          {kinds.length > 0 && <Segmented label="Image" value={mode} onChange={setMode} options={[{ value: "cards", label: "Cards" }, { value: "grid", label: "Grid" }]} />}
           <button className="btn btn-plain btn-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
-        <div className="share-main">
-          <Card className="share-preview" v={v} r={r} opts={opts} sig={sig} scale={0.5} />
+        <div className={`share-main${mode === "grid" ? " share-main-grid" : ""}`}>
+          {mode === "grid"
+            ? <GridPreview r={r} opts={opts} grid={grid} sig={sig} />
+            : <Card className="share-preview" v={v} r={r} opts={opts} sig={sig} scale={0.5} />}
           <div className="share-side">
+            {mode === "grid" ? (
+              <>
+                {kinds.length > 1 && (
+                  <div className="row-setting">
+                    <span className="muted">Show</span>
+                    <Segmented label="Show" value={grid.kind} onChange={(kind) => setG({ kind })} options={[{ value: "albums", label: "Albums" }, { value: "artists", label: "Artists" }]} />
+                  </div>
+                )}
+                <div className="row-setting">
+                  <span className="muted">Size</span>
+                  <Segmented label="Size" value={String(grid.size)} onChange={(n) => setG({ size: Number(n) as GridOpts["size"] })}
+                    options={GRID_SIZES.map((n) => ({ value: String(n), label: `${n}×${n}` }))} />
+                </div>
+                <div className="row-setting">
+                  <span className="muted">Captions</span>
+                  <Segmented label="Captions" value={grid.captions} onChange={(captions) => setG({ captions })} options={CAPTIONS} />
+                </div>
+              </>
+            ) : (
             <div className="share-thumbs" role="radiogroup" aria-label="Image">
               {variants.map((x) => (
                 <button key={x} type="button" role="radio" aria-checked={x === v} className="share-thumb" onClick={() => setV(x)}>
@@ -131,6 +167,7 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
                 </button>
               ))}
             </div>
+            )}
             <div className="row-setting">
               <span className="muted">Style</span>
               <div className="share-swatches" role="radiogroup" aria-label="Style">
@@ -154,7 +191,7 @@ export function ShareSheet({ r, onClose }: { r: Recap; onClose: () => void }) {
                 <button className="btn btn-primary" disabled={busy} onClick={() => act([v], true)}>
                   {canShareFiles ? <><Share size={16} />Share</> : <><Download size={16} />Save</>}
                 </button>
-                {variants.length > 1 && (
+                {mode === "cards" && variants.length > 1 && (
                   <button className="btn btn-primary btn-icon" disabled={busy} aria-label="More" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((m) => !m)}>
                     <ChevronDown size={16} />
                   </button>
@@ -182,6 +219,17 @@ function Card({ v, r, opts, sig, scale, className }: { v: Variant; r: Recap; opt
     if (c) drawCard(c, v, r, opts, scale);
   }, [v, r, sig, scale]); // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={ref} className={className} aria-hidden />;
+}
+
+// The grid as it will be saved, redrawn when anything it shows changes.
+function GridPreview({ r, opts, grid, sig }: { r: Recap; opts: CardOpts; grid: GridOpts; sig: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const g = JSON.stringify(grid);
+  useEffect(() => {
+    const c = ref.current;
+    if (c) drawGrid(c, r, opts, grid, 0.6);
+  }, [r, sig, g]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <canvas ref={ref} className="share-preview share-preview-grid" aria-hidden />;
 }
 
 // The menu under a split button's chevron. Escape or a click outside closes it.

@@ -35,7 +35,7 @@ export interface CardOpts { palette: Palette; name: string; avatar: string; link
 
 const images = new Map<string, Promise<HTMLImageElement | null>>();
 
-function load(src?: string): Promise<HTMLImageElement | null> {
+export function load(src?: string): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
   let p = images.get(src);
   if (!p) {
@@ -64,8 +64,8 @@ function artFor(v: Variant, r: Recap): TopItem[] {
 
 // Text waits for Inter, so the first card isn't drawn in a fallback font.
 let fonts: Promise<unknown> | null = null;
-const FONT = `"Inter Variable", Inter, -apple-system, system-ui, sans-serif`;
-function fontsReady() {
+export const FONT = `"Inter Variable", Inter, -apple-system, system-ui, sans-serif`;
+export function fontsReady() {
   fonts ??= Promise.all([400, 500, 700, 800].map((w) => document.fonts.load(`${w} 40px "Inter Variable"`))).catch(() => {});
   return fonts;
 }
@@ -73,7 +73,7 @@ function fontsReady() {
 // ---------- Drawing ----------
 
 type Ctx = CanvasRenderingContext2D;
-type Art = Map<string, HTMLImageElement | null>;
+export type Art = Map<string, HTMLImageElement | null>;
 
 // Draws variant v into canvas at the given scale (1 = full size).
 export async function drawCard(canvas: HTMLCanvasElement, v: Variant, r: Recap, o: CardOpts, scale = 1) {
@@ -86,8 +86,8 @@ export async function drawCard(canvas: HTMLCanvasElement, v: Variant, r: Recap, 
   canvas.height = Math.round(CARD_H * scale);
   const c = canvas.getContext("2d")!;
   c.setTransform(scale, 0, 0, scale, 0, 0);
-  background(c, o.palette);
-  const d = new Draw(c, o.palette, art);
+  background(c, o.palette, CARD_W, CARD_H);
+  const d = new Draw(c, o.palette, art, CARD_W, CARD_H, PAD);
   header(d, o);
   switch (v) {
     case "overview": overview(d, r); break;
@@ -103,7 +103,7 @@ export function cardBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 // Names without stray spaces at either end.
-function tidy(r: Recap): Recap {
+export function tidy(r: Recap): Recap {
   const t = (xs: TopItem[]) => xs.map((x) => ({ ...x, name: x.name.trim(), artist: x.artist?.trim() }));
   return { ...r, top: { ...r.top, artists: t(r.top.artists), tracks: t(r.top.tracks), albums: t(r.top.albums) } };
 }
@@ -120,20 +120,21 @@ function initial(s: string) {
   return graphemes(up).length === 1 ? up : g;
 }
 
-const key = (it: TopItem) => `${it.id ?? ""}|${it.name}|${it.image ?? ""}`;
+export const key = (it: TopItem) => `${it.id ?? ""}|${it.name}|${it.image ?? ""}`;
 const PAD = 96;
 const INNER = CARD_W - PAD * 2;
 
-function background(c: Ctx, p: Palette) {
-  const g = c.createLinearGradient(0, 0, CARD_W * 0.4, CARD_H);
+export function background(c: Ctx, p: Palette, w: number, h: number) {
+  const g = c.createLinearGradient(0, 0, w * 0.4, h);
   g.addColorStop(0, p.bg);
   g.addColorStop(1, p.bg2);
   c.fillStyle = g;
-  c.fillRect(0, 0, CARD_W, CARD_H);
+  c.fillRect(0, 0, w, h);
 }
 
-class Draw {
-  constructor(public c: Ctx, public p: Palette, public art: Art) {}
+// w, h: the image's size; pad: its margin, where the header and footer sit.
+export class Draw {
+  constructor(public c: Ctx, public p: Palette, public art: Art, public w: number, public h: number, public pad: number) {}
 
   // alpha: 1 for primary text, lower for secondary.
   text(s: string, x: number, y: number, size: number, weight = 400, alpha = 1, opts: { align?: CanvasTextAlign; max?: number; color?: string } = {}) {
@@ -201,13 +202,13 @@ class Draw {
 }
 
 // The owner's picture as an item, so it loads and draws like any artwork.
-const me = (o: CardOpts): TopItem => ({ name: o.name, image: o.avatar, plays: 0 });
+export const me = (o: CardOpts): TopItem => ({ name: o.name, image: o.avatar, plays: 0 });
 
 // "Uni's November 2026", the name stronger; the owner's picture on the right.
-function header(d: Draw, o: CardOpts) {
-  const size = 80, y = PAD + 44;
-  if (o.avatar) d.cover(me(o), CARD_W - PAD - size, PAD + 30 - size / 2, size, true);
-  let x = PAD, max = INNER - (o.avatar ? size + 32 : 0);
+export function header(d: Draw, o: CardOpts) {
+  const { w, pad } = d, size = 80, y = pad + 44;
+  if (o.avatar) d.cover(me(o), w - pad - size, pad + 30 - size / 2, size, true);
+  let x = pad, max = w - pad * 2 - (o.avatar ? size + 32 : 0);
   if (o.name) {
     d.c.font = `600 40px ${FONT}`;
     const who = d.fit(o.name, max / 2) + "\u2019s ";
@@ -220,10 +221,10 @@ function header(d: Draw, o: CardOpts) {
 }
 
 // "Younithm" on the left, the site link on the right.
-function footer(d: Draw, o: CardOpts) {
-  const y = CARD_H - PAD;
-  d.text("Younithm", PAD, y, 36, 700, 1);
-  if (o.link) d.text(o.link, CARD_W - PAD, y, 30, 400, 0.62, { align: "right", max: INNER / 2 });
+export function footer(d: Draw, o: CardOpts) {
+  const { w, h, pad } = d, y = h - pad;
+  d.text("Younithm", pad, y, 36, 700, 1);
+  if (o.link) d.text(o.link, w - pad, y, 30, 400, 0.62, { align: "right", max: (w - pad * 2) / 2 });
 }
 
 const plays = (n: number) => `${fmtNum(n)} ${n === 1 ? "play" : "plays"}`;
@@ -239,7 +240,7 @@ const ICONS = {
 };
 
 // A play count with a small filled play glyph before it, ending at x.
-function playCount(d: Draw, n: number, x: number, y: number, size: number, alpha: number, color?: string) {
+export function playCount(d: Draw, n: number, x: number, y: number, size: number, alpha: number, color?: string) {
   const s = fmtNum(n);
   d.text(s, x, y, size, 600, alpha, { align: "right", color });
   const w = d.c.measureText(s).width, g = size * 0.62;

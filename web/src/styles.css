@@ -883,9 +883,12 @@ a.search-all:hover { color: var(--accent); }
 /* Share sheet */
 .modal:has(> .share) { width: min(900px, 100%); max-height: 92vh; overflow: auto; }
 .share-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s3); }
-.share-head h3 { font-size: var(--t-headline); }
+.share-head h3 { font-size: var(--t-headline); flex: 1; }
+.share-head .seg { margin-right: var(--s3); }
 .share-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s5); align-items: start; }
 .share-preview { height: min(70vh, 640px); aspect-ratio: 9 / 16; border-radius: 12px; display: block; box-shadow: 0 0 0 1px var(--sep); }
+.share-main-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.share-preview-grid { height: auto; width: auto; max-width: 100%; max-height: 70vh; aspect-ratio: auto; justify-self: center; }
 .share-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 .share-thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
 .share-thumb { display: flex; flex-direction: column; gap: 6px; padding: 4px; border-radius: 10px; border: 2px solid transparent; background: none; cursor: pointer; font-size: var(--t-caption); color: var(--label-2); }
@@ -909,4 +912,5 @@ a.search-all:hover { color: var(--accent); }
   .share-preview { height: 44vh; width: auto; margin: 0 auto; }
   .share-thumbs { display: flex; overflow-x: auto; }
   .share-thumb { flex: 0 0 64px; }
+  .share-preview-grid { height: auto; width: auto; max-height: 50vh; }
 }

@@ -169,7 +169,7 @@ function TopTile({ kind }: { kind: TopKind }) {
   return (
     <>
       <Title>{TOP_TITLE[kind]}</Title>
-      {r && <Rows kind={kind} items={r.top[kind]} />}
+      {r && <Rows kind={kind} items={r.top[kind].slice(0, 10)} />}
     </>
   );
 }
