@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Share } from "lucide-react";
 import { endpoints, type RecapPeriod } from "../api";
 import { useSession } from "../session";
 import { Segmented, useData, useTitle } from "../ui";
@@ -8,6 +10,7 @@ import { Board, type BoardLens } from "../home/Board";
 import { textOptions } from "../home/Home";
 import { addDays, DEFAULT_RECAP, fmtRange, isoDay, RECAP_METRICS, RECAP_TILES, RecapData, shownFor } from "./tiles";
 import type { TileDef } from "../home/doc";
+import { ShareSheet } from "./ShareSheet";
 
 const PERIODS: { value: RecapPeriod; label: string }[] = [
   { value: "last_week", label: "Last week" },
@@ -41,6 +44,7 @@ export function RecapPage() {
   const custom = period === "custom";
   const q = useData(() => (valid ? endpoints.recap(period, from, to) : Promise.resolve(undefined)),
     [period, valid, custom ? from : "", custom ? to : ""]);
+  const [sharing, setSharing] = useState(false);
   useTitle("Recap");
 
   if (!admin && site.loading) return null;
@@ -49,7 +53,12 @@ export function RecapPage() {
   const r = q.data;
   const header = (
     <div className="recap-head">
-      <div className="admin-head"><h1>Recap</h1></div>
+      <div className="admin-head">
+        <h1>Recap</h1>
+        {r && valid && r.totals.plays > 0 && !page.editing &&
+          <button className="btn" onClick={() => setSharing(true)}><Share size={16} />Share</button>}
+      </div>
+      {sharing && r && <ShareSheet r={r} onClose={() => setSharing(false)} />}
       <div className="recap-bar">
         <div className="recap-periods">
           <Segmented label="Period" value={period} onChange={choose} options={PERIODS} />
