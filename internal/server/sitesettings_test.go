@@ -71,6 +71,26 @@ func TestVisibilityGate(t *testing.T) {
 	}
 }
 
+func TestClock(t *testing.T) {
+	e := newAdminEnv(t)
+	if c, b := anonGet(t, e, "/api/v1/site"); c != 200 || !strings.Contains(b, `"clock":"auto"`) {
+		t.Fatalf("default: %d %s", c, b)
+	}
+	if resp, _ := e.do("PUT", "/api/v1/admin/settings/clock", map[string]any{"clock": "24"}); resp.StatusCode != 401 {
+		t.Fatalf("anon PUT: %d", resp.StatusCode)
+	}
+	e.setup()
+	if resp, b := e.do("PUT", "/api/v1/admin/settings/clock", map[string]any{"clock": "13"}); resp.StatusCode != 400 {
+		t.Fatalf("bad value: %d %s", resp.StatusCode, b)
+	}
+	if resp, b := e.do("PUT", "/api/v1/admin/settings/clock", map[string]any{"clock": "24"}); resp.StatusCode != 200 {
+		t.Fatalf("PUT: %d %s", resp.StatusCode, b)
+	}
+	if c, b := anonGet(t, e, "/api/v1/site"); c != 200 || !strings.Contains(b, `"clock":"24"`) {
+		t.Fatalf("after PUT: %d %s", c, b)
+	}
+}
+
 func TestProfile(t *testing.T) {
 	e := newAdminEnv(t)
 	e.setup()

@@ -30,7 +30,7 @@ func (s *Store) Gate(section string) func(http.Handler) http.Handler {
 
 // Mount registers:
 //
-//	GET /api/v1/site                        public  section visibility
+//	GET /api/v1/site                        public  section visibility, clock format
 //	GET /api/v1/admin/settings              session section list with public flags
 //	PUT /api/v1/admin/settings/visibility   session {"sections":{"scrobbles":false}}
 func Mount(r chi.Router, s *Store) {
@@ -40,8 +40,13 @@ func Mount(r chi.Router, s *Store) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal"})
 			return
 		}
+		clock, err := s.Clock(req.Context())
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal"})
+			return
+		}
 		w.Header().Set("Cache-Control", "no-cache")
-		writeJSON(w, http.StatusOK, map[string]any{"sections": vis})
+		writeJSON(w, http.StatusOK, map[string]any{"sections": vis, "clock": clock})
 	})
 
 	r.Group(func(r chi.Router) {

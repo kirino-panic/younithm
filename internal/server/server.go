@@ -136,6 +136,7 @@ func New(pools *db.Pools, opts ...Option) http.Handler {
 	sitesettings.MountProfile(r, site)    // display name and avatar
 	sitesettings.MountOnboarding(r, site) // whether the welcome flow was finished
 	sitesettings.MountScrobbling(r, site) // whether scrobblers need a token
+	sitesettings.MountClock(r, site)      // 12- or 24-hour times
 
 	// Public read endpoints: per-IP rate limit (admin sessions exempt), then
 	// the section visibility gate.

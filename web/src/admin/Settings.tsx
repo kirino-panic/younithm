@@ -5,6 +5,7 @@ import { useSession } from "../session";
 import { useSearchParams } from "react-router-dom";
 import { Cover, Group, InfoTip, Modal, Segmented, SettingRow, Switch, squareAvatar, useData, useToast } from "../ui";
 import { AdminHead } from "./AdminLayout";
+import { setClock, useClock, type Clock } from "../format";
 import { Debug } from "./Debug";
 
 export function Settings() {
@@ -39,12 +40,37 @@ function General() {
         <Group title="Profile">
           {profile.data && <ProfileSetting profile={profile.data} onSaved={profile.reload} />}
         </Group>
+        <Group title="Display">
+          <ClockSetting />
+        </Group>
         <Group title="Metadata">
           {names.data && <NamingSetting pref={names.data} onSaved={names.reload} />}
           {langs.data && <LanguagesSetting languages={langs.data.languages} onSaved={langs.reload} />}
         </Group>
       </div>
     </>
+  );
+}
+
+// Applies to visitors too. Automatic follows each viewer's locale.
+function ClockSetting() {
+  const toast = useToast();
+  const clock = useClock();
+  const save = async (c: Clock) => {
+    const was = clock;
+    setClock(c);
+    try {
+      await endpoints.setClock(c);
+    } catch (e) {
+      setClock(was);
+      toast({ text: e instanceof ApiError && e.message ? e.message : "Couldn't save." });
+    }
+  };
+  return (
+    <SettingRow label="Time format">
+      <Segmented label="Time format" value={clock} onChange={(v) => save(v as Clock)}
+        options={[{ value: "auto", label: "Automatic" }, { value: "12", label: "12-hour" }, { value: "24", label: "24-hour" }]} />
+    </SettingRow>
   );
 }
 

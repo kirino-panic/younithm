@@ -1,3 +1,40 @@
+import { useSyncExternalStore } from "react";
+
+// Clock format, set by the owner in Settings. "auto" follows the viewer's
+// locale. Cached so a reload doesn't flash the other format.
+export type Clock = "auto" | "12" | "24";
+const CLOCK_KEY = "younithm.clock";
+let clock: Clock = (() => {
+  try {
+    const v = localStorage.getItem(CLOCK_KEY);
+    return v === "12" || v === "24" ? v : "auto";
+  } catch { return "auto"; }
+})();
+const clockSubs = new Set<() => void>();
+
+export function setClock(c: Clock) {
+  if (c !== "12" && c !== "24") c = "auto";
+  if (c === clock) return;
+  clock = c;
+  try { localStorage.setItem(CLOCK_KEY, c); } catch { /* private mode */ }
+  clockSubs.forEach((f) => f());
+}
+
+// Re-renders the caller when the clock format changes.
+export const useClock = () => useSyncExternalStore((f) => { clockSubs.add(f); return () => clockSubs.delete(f); }, () => clock);
+
+// Options to spread into toLocale*String calls that show a time.
+export const clockOpts = (): Intl.DateTimeFormatOptions =>
+  clock === "24" ? { hourCycle: "h23" } : clock === "12" ? { hourCycle: "h12" } : {};
+
+// An hour of the day on its own: "1 PM", or "13:00" on a 24-hour clock.
+export function fmtHour(h: number | string) {
+  const d = new Date(2000, 0, 1, Number(h));
+  return clock === "24"
+    ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    : d.toLocaleTimeString(undefined, { hour: "numeric", ...clockOpts() });
+}
+
 export const fmtNum = (n: number) => new Intl.NumberFormat().format(Math.round(n));
 
 export function fmtAgo(iso: string) {
@@ -16,7 +53,7 @@ export function fmtAgo(iso: string) {
 export function fmtDate(iso: string) {
   const d = new Date(iso);
   const year = d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined;
-  return d.toLocaleString(undefined, { year, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString(undefined, { year, month: "short", day: "numeric", hour: clock === "24" ? "2-digit" : "numeric", minute: "2-digit", ...clockOpts() });
 }
 
 export function fmtDuration(ms?: number | null) {

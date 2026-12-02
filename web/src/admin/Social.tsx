@@ -4,6 +4,7 @@ import { ActionRow, Group, InfoTip, Modal, SettingRow, Status, Switch, useData, 
 import { usePage } from "../home/PageContext";
 import { palette, STYLES, useImageColors, type Style } from "../recap/ShareSheet";
 import { AdminHead } from "./AdminLayout";
+import { clockOpts, fmtHour } from "../format";
 
 const PERIODS = [
   { value: "week", label: "Weekly" },
@@ -21,9 +22,9 @@ const KINDS = [{ value: "albums", label: "Albums" }, { value: "artists", label: 
 const SIZES = [3, 4, 5].map((n) => ({ value: String(n), label: `${n}×${n}` }));
 const CAPTIONS = [{ value: "none", label: "None" }, { value: "tiles", label: "On tiles" }, { value: "list", label: "List" }] as const;
 const IDLE = [{ value: "nothing", label: "Nothing" }, { value: "custom", label: "Custom" }] as const;
-const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: "numeric" });
+const hourLabel = fmtHour;
 const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourLabel(h) }));
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...clockOpts() });
 const message = (e: unknown, fallback: string) => (e instanceof ApiError && e.message && e.message !== e.code ? e.message : fallback);
 const ownSite = () => `${location.host}${basePath}`.replace(/\/+$/, "");
 // {link} points at the address the owner uses; posts need a time zone. A

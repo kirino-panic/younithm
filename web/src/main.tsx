@@ -1,4 +1,4 @@
-import { StrictMode, useRef } from "react";
+import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, type Location } from "react-router-dom";
 import "@fontsource-variable/inter"; // Inter, served from this app, not from Google
@@ -8,6 +8,7 @@ import "./styles.css";
 import { SessionProvider, useSession } from "./session";
 import { PasswordPromptProvider, ToastProvider, useData } from "./ui";
 import { basePath, endpoints } from "./api";
+import { setClock, useClock } from "./format";
 import { PageProvider } from "./home/PageContext";
 import { PublicShell } from "./shell/Shell";
 import { HomePage } from "./home/Home";
@@ -54,6 +55,9 @@ const HOME = { pathname: "/", search: "", hash: "", state: null, key: "home" };
 function AppRoutes() {
   const loc = useLocation();
   const { me } = useSession();
+  // Times everywhere follow the owner's clock setting; a change re-renders the app.
+  useClock();
+  useEffect(() => { endpoints.site().then((s) => s.clock && setClock(s.clock)).catch(() => {}); }, []);
   const site = useRef<Location>(HOME);
   const inAdmin = loc.pathname === "/admin" || loc.pathname.startsWith("/admin/");
   if (!inAdmin && !["/login", "/setup", "/welcome"].includes(loc.pathname)) site.current = loc;

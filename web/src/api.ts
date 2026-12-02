@@ -1,6 +1,8 @@
 // Thin client for the younithm HTTP API. Cookie sessions; writes send the
 // CSRF token the session endpoints hand back.
 
+import type { Clock } from "./format";
+
 let csrf = "";
 
 // The path the app is served under ("" at the root, else "/younithm"). The
@@ -260,7 +262,8 @@ export const endpoints = {
     api.get<{ total: number; items: LibraryItem[] }>(`/api/v1/library/tracks?artist=${artist}&sort=${sort}&limit=60&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   library: (kind: LibraryKind, sort: LibrarySort, q: string, offset = 0) =>
     api.get<{ total: number; items: LibraryItem[] }>(`/api/v1/library/${kind}?sort=${sort}&limit=60&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
-  site: () => api.get<{ sections: Record<string, boolean> }>("/api/v1/site"),
+  site: () => api.get<{ sections: Record<string, boolean>; clock?: Clock }>("/api/v1/site"),
+  setClock: (clock: Clock) => api.put<{ clock: Clock }>("/api/v1/admin/settings/clock", { clock }),
   // tz: per_day is counted in the viewer's days, so "today" is theirs.
   // week, month and year take at (any day inside); custom takes from and to.
   recap: (period: RecapPeriod, from = "", to = "") => {

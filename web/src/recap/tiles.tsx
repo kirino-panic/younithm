@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BarChart3, CalendarDays, Clock, ListOrdered, Sparkles } from "lucide-react";
 import type { Recap, TopItem, TopKind } from "../api";
-import { fmtNum, rank } from "../format";
+import { fmtHour, fmtNum, rank } from "../format";
 import { Cover } from "../ui";
 import { Chart } from "../entities/Entities";
 import { TILES, type Specs } from "../home/tiles";
@@ -24,7 +24,7 @@ export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMo
 const dayFmt = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
 export const fmtRange = (from: string, to: string) => dayFmt.formatRange(parseDay(from), parseDay(to));
 const fmtShort = (s: string) => parseDay(s).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-const hourLabel = (h: string | number) => new Date(2000, 0, 1, Number(h)).toLocaleTimeString(undefined, { hour: "numeric" });
+const hourLabel = fmtHour;
 const plays = (n: number) => `${fmtNum(n)} ${n === 1 ? "play" : "plays"}`;
 
 // Charts show days up to this many, months beyond.
