@@ -463,6 +463,11 @@ WHERE rr.release_id = ? ORDER BY rr.disc, rr.position IS NULL, rr.position, rec.
 		fail(w, "release links", err)
 		return
 	}
+	variants, err := h.releaseNames(ctx, id, title)
+	if err != nil {
+		fail(w, "release names", err)
+		return
+	}
 	if h.preferring(ctx) {
 		title = h.disp(ctx, names.Release, id, title)
 		for i := range artists {
@@ -474,9 +479,34 @@ WHERE rr.release_id = ? ORDER BY rr.disc, rr.position IS NULL, rr.position, rec.
 		}
 	}
 	writeJSON(w, 200, map[string]any{
-		"id": id, "title": title, "display_name": h.override(ctx, "release", id), "image_custom": h.customImage(ctx, "release", id), "image": h.releaseImage(ctx, id), "date": date, "type": typ, "artists": artists, "links": links,
+		"names": variants,
+		"id":    id, "title": title, "display_name": h.override(ctx, "release", id), "image_custom": h.customImage(ctx, "release", id), "image": h.releaseImage(ctx, id), "date": date, "type": typ, "artists": artists, "links": links,
 		"plays": sp.Plays, "plays_any": playsAny, "first": sp.First, "last": sp.Last, "tracks": tracks, "chart": c,
 	})
+}
+
+// releaseNames is the album's catalogue and scrobbled titles, then any other
+// name saved for it (added by hand, or kept from a rename or merge).
+func (h *Handler) releaseNames(ctx context.Context, id int64, stored string) ([]names.Variant, error) {
+	out := []names.Variant{}
+	if h.names != nil {
+		out = append(out, h.names.ReleaseVariants(ctx, id, stored)...)
+	}
+	al, err := h.aliases(ctx, "release", id, stored)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{identity.Norm(stored): true}
+	for _, v := range out {
+		seen[identity.Norm(v.Title)] = true
+	}
+	for _, a := range al {
+		if k := identity.Norm(a); !seen[k] {
+			seen[k] = true
+			out = append(out, names.Variant{Source: "alias", Title: a})
+		}
+	}
+	return out, nil
 }
 
 // ---- Recording ----

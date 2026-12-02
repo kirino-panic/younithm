@@ -140,6 +140,7 @@ export interface ArtistPage {
   appears_on: ArtistAlbum[];
 }
 export interface ReleasePage {
+  names: NameVariant[];
   id: number; title: string; display_name?: string | null; image?: string; image_custom?: boolean; date: string | null; type: string | null; artists: Credit[]; links: Record<string, string>;
   plays: number; plays_any: number; first: string | null; last: string | null; chart: Chart;
   tracks: { id: number; title: string; artist: string; disc: number; position: number | null; duration_ms: number | null; plays: number }[];

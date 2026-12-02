@@ -3,6 +3,7 @@ package names
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"younithm/internal/db"
@@ -115,5 +116,35 @@ func TestResolve(t *testing.T) {
 	}
 	if _, ok := resolve(ModeCustom, []string{"apple"}); ok {
 		t.Fatal("a partial custom order should be refused")
+	}
+}
+
+func TestReleaseVariants(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(filepath.Join(t.TempDir(), "cfg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := db.Migrate(d); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO release (id, title) VALUES (1, 'Stored Album')`,
+		`INSERT INTO external_link (entity_type, entity_id, provider, provider_id, status, match_method) VALUES ('release', 1, 'apple', 'a1', 'auto', 'isrc')`,
+		`INSERT INTO provider_snapshot (provider, provider_id, kind, fetched_at, raw_json) VALUES ('apple', 'a1', 'release', 'x', '{"Title":"Apple Album"}')`,
+		`INSERT INTO entity_name (entity_type, entity_id, provider, provider_id, lang, name) VALUES ('release', 1, 'apple', 'a1', 'ja', 'アルバム')`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	vs := New(d, d).ReleaseVariants(ctx, 1, "Stored Album")
+	var got []string
+	for _, v := range vs {
+		got = append(got, v.Source+":"+v.Title)
+	}
+	if s := strings.Join(got, "|"); s != "stored:Stored Album|apple:Apple Album|apple:アルバム" {
+		t.Fatalf("variants %q", s)
 	}
 }

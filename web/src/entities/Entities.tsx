@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ChevronDown, Pencil, Trash2 } from "lucide-react";
-import { ApiError, endpoints, type ArtistAlbum, type Chart as ChartData, type ChartPoint, type Credit, type LibrarySort, type RecordingPage, type Scrobble } from "../api";
+import { ApiError, endpoints, type ArtistAlbum, type Chart as ChartData, type ChartPoint, type Credit, type LibrarySort, type NameVariant, type RecordingPage, type Scrobble } from "../api";
 import { useSession } from "../session";
 import { fmtDate, fmtDay, fmtDuration, fmtNum, rank } from "../format";
 import { Cover, Segmented, useData, useEscape, useTitle, useToast } from "../ui";
@@ -15,7 +15,7 @@ type Period = keyof ChartData;
 type Kind = "artist" | "release" | "recording";
 
 const NAMES: Record<string, string> = { musicbrainz: "MusicBrainz", spotify: "Spotify", apple: "Apple Music" };
-const SOURCES: Record<string, string> = { ...NAMES, stored: "As scrobbled", submitted: "Other scrobbles" };
+const SOURCES: Record<string, string> = { ...NAMES, stored: "As scrobbled", submitted: "Other scrobbles", alias: "Saved name" };
 const PATHS: Record<string, Record<Kind, string>> = {
   musicbrainz: { artist: "https://musicbrainz.org/artist/", release: "https://musicbrainz.org/release/", recording: "https://musicbrainz.org/recording/" },
   spotify: { artist: "https://open.spotify.com/artist/", release: "https://open.spotify.com/album/", recording: "https://open.spotify.com/track/" },
@@ -328,7 +328,7 @@ export function AlbumPage() {
         <div className="page">
           <Hero
             cover={<DropCover kind="release" id={al.id} onChanged={q.reload}><Cover name={al.title} src={al.image} size={148} /></DropCover>}
-            title={al.title}
+            title={<NamesTitle title={al.title} others={otherNames(al.names, al.title)} />}
             sub={al.artists.length > 0 && <Credits artists={al.artists} />}
             meta={[cap(al.type) || "Album", year(al.date), al.tracks.length > 0 && `${al.tracks.length} ${al.tracks.length === 1 ? "track" : "tracks"}`]}
             links={<Links kind="release" ids={al.links} />}
@@ -414,9 +414,9 @@ function NamesTitle({ title, others }: { title: string; others: OtherName[] }) {
   );
 }
 
-// The track's other spellings and where each comes from. The spelling already
-// shown is left out.
-function trackNames(names: { source: string; title: string; artists?: string }[], title: string, artists: Credit[]): OtherName[] {
+// A track's or album's other spellings and where each comes from. The spelling
+// already shown is left out.
+function otherNames(names: NameVariant[], title: string, artists: Credit[] = []): OtherName[] {
   const line = artists.map((a, i) => (a.credited_name || a.name) + (i < artists.length - 1 ? a.join_phrase || ", " : "")).join("");
   const other = new Map<string, { title: string; by: string; from: string[] }>();
   for (const n of names) {
@@ -442,7 +442,7 @@ export function TrackPage() {
       <div className="page">
         <Hero
           cover={<Cover name={t.releases[0]?.title || t.title} src={t.image} size={148} />}
-          title={<NamesTitle title={t.title} others={trackNames(t.names, t.title, t.artists)} />}
+          title={<NamesTitle title={t.title} others={otherNames(t.names, t.title, t.artists)} />}
           sub={t.artists.length > 0 && <Credits artists={t.artists} />}
           meta={["Track", year((t.releases.find((r) => r.primary) || t.releases[0])?.date), !!t.duration_ms && (t.duration_ms < 60000 ? `${Math.round(t.duration_ms / 1000)} sec` : `${Math.round(t.duration_ms / 60000)} min`)]}
           links={<Links kind="recording" ids={t.links} />}

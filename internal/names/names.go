@@ -487,11 +487,58 @@ func (s *Source) CreditLine(ctx context.Context, kind string, id int64) string {
 	return s.Line(ctx, cs)
 }
 
-// Variant is how one source names a recording.
+// Variant is how one source names a recording or an album.
 type Variant struct {
 	Source  string `json:"source"` // spotify, apple, musicbrainz, stored, submitted
 	Title   string `json:"title"`
 	Artists string `json:"artists,omitempty"`
+}
+
+// ReleaseVariants lists every distinct title an album goes by: the stored one,
+// each linked catalogue's own, those in the preferred languages, and what
+// listens sent.
+func (s *Source) ReleaseVariants(ctx context.Context, id int64, stored string) []Variant {
+	seen := map[string]bool{}
+	var out []Variant
+	add := func(source, title string) {
+		k := strings.ToLower(title)
+		if title == "" || seen[k] {
+			return
+		}
+		seen[k] = true
+		out = append(out, Variant{Source: source, Title: title})
+	}
+	// Rows are read in full before byID queries again.
+	pairs := func(q string) (ps [][2]string) {
+		rows, err := s.read.QueryContext(ctx, q, id)
+		if err != nil {
+			log.Printf("names: release variants %d: %v", id, err)
+			return nil
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var a, b string
+			if rows.Scan(&a, &b) == nil {
+				ps = append(ps, [2]string{a, b})
+			}
+		}
+		return ps
+	}
+	add("stored", stored)
+	for _, l := range pairs(`SELECT provider, provider_id FROM external_link
+WHERE entity_type='release' AND entity_id=? AND status IN ('confirmed','auto') AND match_method <> 'mapping'
+ORDER BY status='confirmed' DESC, pinned DESC, confidence DESC, id`) {
+		add(l[0], s.byID(ctx, l[0], Release, l[1]))
+	}
+	for _, n := range pairs(`SELECT provider, name FROM entity_name
+WHERE entity_type='release' AND entity_id=? ORDER BY provider, lang`) {
+		add(n[0], strings.TrimSpace(n[1]))
+	}
+	for _, n := range pairs(`SELECT 'submitted', raw_album FROM scrobble WHERE release_id=? AND raw_album <> ''
+GROUP BY raw_album ORDER BY COUNT(*) DESC LIMIT 10`) {
+		add(n[0], n[1])
+	}
+	return out
 }
 
 // RecordingVariants lists every distinct name a recording goes by: each
