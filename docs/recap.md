@@ -48,9 +48,9 @@ The Share button opens a sheet of portrait cards, 1080 × 1920 PNGs:
 | Card | Shows |
 |---|---|
 | Overview | Top artist, top album and top track as captioned artwork; plays and minutes; top five artists and tracks with plays |
-| Top artists | The top artist's picture and plays, then numbers two to ten |
-| Top tracks | The top track's cover and the top ten |
-| Top albums | The top four covers and the top ten |
+| Top artists | The top ten, each with picture and plays |
+| Top tracks | The top ten, each with cover, artist and plays |
+| Top albums | The top ten, each with cover, artist and plays |
 
 Every card has the owner's name and the period at the top ("Uni's November 2026"), their profile picture on the right when one is set, and "Younithm" at the bottom.
 

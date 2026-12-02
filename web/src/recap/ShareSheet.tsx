@@ -26,16 +26,16 @@ function palette(style: Style, th: Theme, accent: string): Palette {
   return { bg, bg2, fg: lightColor(bg) ? "#141414" : "#ffffff", accent };
 }
 
-// How a card names its period. A month or year still running is "so far".
+// How a card names its period. A month still running is "so far".
 function periodLabel(r: Recap) {
   const [y, m] = r.from.split("-").map(Number);
   const month = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
   switch (r.period) {
     case "month": return r.to === isoDay(new Date(y, m, 0)) ? month : `${month} so far`;
-    case "year": return r.to === `${y}-12-31` ? String(y) : `${y} so far`;
+    case "year": return String(y);
     case "last_month": return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
     case "last_year": return String(y);
-    case "this_year": return `${y} so far`;
+    case "this_year": return String(y);
     case "all_time": return "All time";
   }
   return fmtRange(r.from, r.to);
