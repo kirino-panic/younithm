@@ -1,7 +1,10 @@
 // The home page document: theme, tiles and custom CSS. Stored as one JSON
 // object at /api/v1/site/page.
 
-export type TileType = "now" | "top" | "activity" | "stats" | "recent" | "range" | "text" | "divider" | "profile";
+export type HomeTileType = "now" | "top" | "activity" | "stats" | "recent" | "range" | "text" | "divider" | "profile";
+// Tiles only the recap page offers; it also offers text and separators.
+export type RecapTileType = "recap_stats" | "recap_top" | "recap_timeline" | "recap_hours" | "recap_discoveries";
+export type TileType = HomeTileType | RecapTileType;
 
 export interface TileDef {
   id: string;
@@ -23,11 +26,18 @@ export interface Theme {
 // One tile in the phone layout: order in the list, one or two columns wide.
 export interface MobileItem { id: string; span: 1 | 2; hidden?: boolean }
 
-export interface PageDoc {
-  version: 1; theme: Theme; tiles: TileDef[]; css: string;
+// A page of tiles: the desktop grid and its phone layout.
+export interface BoardDoc {
+  tiles: TileDef[];
   mirror?: boolean;        // phone layout follows the desktop one (default)
   mobile?: MobileItem[];   // the separate phone layout, used when mirror is false
+}
+
+// The home page is the top-level board; the recap page has its own, sharing the theme.
+export interface PageDoc extends BoardDoc {
+  version: 1; theme: Theme; css: string;
   greeting?: Greeting;
+  recap?: BoardDoc;        // missing until the recap layout is first changed
 }
 
 // A header above the tiles, with separate text for the owner (logged in) and
@@ -45,7 +55,7 @@ export function timeGreeting(d = new Date()): string {
   return h >= 5 && h < 12 ? "Good morning" : h < 17 && h >= 12 ? "Good afternoon" : h >= 17 && h < 21 ? "Good evening" : "Good night";
 }
 
-export const mirrorsDesktop = (d: PageDoc) => d.mirror !== false;
+export const mirrorsDesktop = (d: BoardDoc) => d.mirror !== false;
 
 // The phone layout implied by the desktop one: reading order, wide tiles span both columns.
 export function mirroredMobile(tiles: TileDef[]): MobileItem[] {
@@ -55,7 +65,7 @@ export function mirroredMobile(tiles: TileDef[]): MobileItem[] {
 
 // What the phone shows. A separate layout is kept in step with the tile list:
 // removed tiles drop out and new ones are added at the end.
-export function mobileLayout(d: PageDoc): MobileItem[] {
+export function mobileLayout(d: BoardDoc): MobileItem[] {
   if (mirrorsDesktop(d) || !d.mobile) return mirroredMobile(d.tiles);
   const ids = new Set(d.tiles.map((t) => t.id));
   const own = d.mobile.filter((m) => ids.has(m.id));
@@ -77,7 +87,7 @@ export const defaultTheme: Theme = {
 let n = 0;
 export const newId = () => `t${Date.now().toString(36)}${(n++).toString(36)}`;
 
-const t = (type: TileType, x: number, y: number, w: number, h: number, opts: Record<string, unknown> = {}): TileDef =>
+export const tile = (type: TileType, x: number, y: number, w: number, h: number, opts: Record<string, unknown> = {}): TileDef =>
   ({ id: newId(), type, x, y, w, h, opts });
 
 // The page a new install starts from, and what "Reset to default" returns to.
@@ -86,16 +96,16 @@ export function defaultDoc(): PageDoc {
     version: 1,
     theme: { ...defaultTheme, tiles: "none", bg: { ...defaultTheme.bg, kind: "gradient" } },
     tiles: [
-      t("profile", 0, 0, 4, 3),
-      t("now", 0, 3, 4, 3),
-      t("activity", 0, 6, 4, 4),
-      t("recent", 4, 0, 8, 10, { density: "comfortable" }),
-      t("stats", 0, 10, 12, 3, { metrics: ["minutes", "plays", "tracks", "artists", "days", "avg"], density: "comfortable" }),
-      t("divider", 0, 13, 12, 1, { label: "" }),
-      t("top", 0, 14, 4, 12, { kind: "artists", range: "page" }),
-      t("top", 4, 14, 4, 12, { kind: "albums", range: "page" }),
-      t("top", 8, 14, 4, 12, { kind: "tracks", range: "page", bars: "on" }),
-      t("range", 0, 26, 12, 1),
+      tile("profile", 0, 0, 4, 3),
+      tile("now", 0, 3, 4, 3),
+      tile("activity", 0, 6, 4, 4),
+      tile("recent", 4, 0, 8, 10, { density: "comfortable" }),
+      tile("stats", 0, 10, 12, 3, { metrics: ["minutes", "plays", "tracks", "artists", "days", "avg"], density: "comfortable" }),
+      tile("divider", 0, 13, 12, 1, { label: "" }),
+      tile("top", 0, 14, 4, 12, { kind: "artists", range: "page" }),
+      tile("top", 4, 14, 4, 12, { kind: "albums", range: "page" }),
+      tile("top", 8, 14, 4, 12, { kind: "tracks", range: "page", bars: "on" }),
+      tile("range", 0, 26, 12, 1),
     ],
     css: "",
     greeting: { show: true, owner: "{greeting}", visitor: "{user}'s Younithm" },
@@ -114,6 +124,7 @@ export function normalize(raw: unknown): PageDoc {
     mirror: d.mirror !== false,
     mobile: Array.isArray(d.mobile) ? d.mobile : undefined,
     greeting: { ...defaultGreeting, ...(d.greeting || {}) },
+    recap: d.recap && Array.isArray(d.recap.tiles) ? d.recap : undefined,
   };
 }
 

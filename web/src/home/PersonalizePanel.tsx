@@ -7,7 +7,10 @@ import { Segmented, Sheet, Switch, useData } from "../ui";
 import { endpoints } from "../api";
 import { useSession } from "../session";
 
-export function PersonalizePanel({ onClose }: { onClose: () => void }) {
+// scope: the page being edited. The theme is shared; the mobile and greeting
+// settings belong to the home page, and Reset only touches the scope's own part.
+export function PersonalizePanel({ onClose, scope }: { onClose: () => void; scope: "home" | "recap" }) {
+  const home = scope === "home";
   const page = usePage();
   const start = useRef(page.doc); // how things were when the panel opened
   const th = page.doc.theme;
@@ -36,7 +39,7 @@ export function PersonalizePanel({ onClose }: { onClose: () => void }) {
         <button className="btn btn-primary" onClick={onClose}>Save</button>
       </>
     }>
-      <section>
+      {home && <section>
         <div className="section-label">Mobile</div>
         <label className="row-setting" style={{ minHeight: 0 }}>
           <span>Mirror desktop layout on mobile</span>
@@ -46,9 +49,9 @@ export function PersonalizePanel({ onClose }: { onClose: () => void }) {
         <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
           {mirrorsDesktop(page.doc) ? "Phones show your desktop tiles in reading order. Hide tiles from the tile menu." : "Phones use their own layout. Edit it with the Mobile view while editing."}
         </p>
-      </section>
+      </section>}
 
-      <section>
+      {home && <section>
         <div className="section-label">Greeting</div>
         <label className="row-setting" style={{ minHeight: 0 }}>
           <span>Show greeting</span>
@@ -65,7 +68,7 @@ export function PersonalizePanel({ onClose }: { onClose: () => void }) {
             </p>
           </div>
         )}
-      </section>
+      </section>}
 
       <section className="vlist" style={{ gap: "var(--s4)" }}>
         <div>
@@ -144,8 +147,13 @@ export function PersonalizePanel({ onClose }: { onClose: () => void }) {
       </section>
 
       <section>
-        <button className="btn btn-danger" style={{ width: "100%" }} onClick={() => page.update(() => defaultDoc())}>Reset to default</button>
-        <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>Restores the default layout, theme and greeting. Nothing changes on your page until you press Done, and Undo brings your layout back.</p>
+        {home ? <>
+          <button className="btn btn-danger" style={{ width: "100%" }} onClick={() => page.update((d) => ({ ...defaultDoc(), recap: d.recap }))}>Reset to default</button>
+          <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>Restores the default layout, theme and greeting. Nothing changes on your page until you press Done, and Undo brings your layout back.</p>
+        </> : <>
+          <button className="btn btn-danger" style={{ width: "100%" }} onClick={() => page.update((d) => ({ ...d, recap: undefined }))}>Reset layout</button>
+          <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>Restores the default recap layout. The theme is shared with your home page. Nothing changes until you press Done.</p>
+        </>}
       </section>
     </Sheet>
   );

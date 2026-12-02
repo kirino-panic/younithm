@@ -7,7 +7,7 @@ import { fmtAgo, fmtNum, ranks } from "../format";
 import { Cover, Segmented, useData } from "../ui";
 import { usePage } from "./PageContext";
 import { useSession } from "../session";
-import type { TileDef, TileType } from "./doc";
+import type { HomeTileType, TileDef, TileType } from "./doc";
 import { ArtistLinks } from "../library/Library";
 
 // Tiles come in a few set sizes (columns of 12 by rows of 52 px), chosen from a
@@ -19,7 +19,7 @@ export interface Option {
   fallback?: (t: TileDef) => string; // the value in force when none is stored, if not the first choice
 }
 
-interface TileSpec {
+export interface TileSpec {
   label: string;
   icon: LucideIcon;
   sizes: TileSize[]; // named sizes in the menu; the first is the default
@@ -27,8 +27,14 @@ interface TileSpec {
   opts: Record<string, unknown>;
   options: Option[]; // shown in the tile popover, at most three
   plain?: boolean;
+  // Height on phones: "auto" fits the content, "grow" also lets the tile body
+  // grow with it; a number is pixels; unset scales with the desktop height.
+  mobile?: "auto" | "grow" | number;
   render: (t: TileDef) => ReactNode;
 }
+
+// The tiles a page offers, by type.
+export type Specs = Partial<Record<TileType, TileSpec>>;
 
 const RANGE_CHOICES = [
   { value: "page", label: "Follow page" }, { value: "week", label: "Week" },
@@ -39,9 +45,9 @@ const RANGE_LABEL: Record<string, string> = { week: "This week", month: "This mo
 const DENSITY: Option = { key: "density", label: "Density", choices: [{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }] };
 const isCompact = (t: TileDef) => t.opts.density === "compact";
 
-export const TILES: Record<TileType, TileSpec> = {
+export const TILES: Record<HomeTileType, TileSpec> = {
   now: {
-    label: "Now playing", icon: Play, sizes: [{ label: "Medium", w: 6, h: 3 }, { label: "Small", w: 4, h: 3 }, { label: "Large", w: 8, h: 3 }, { label: "Wide", w: 12, h: 3 }], opts: {}, options: [DENSITY],
+    label: "Now playing", icon: Play, sizes: [{ label: "Medium", w: 6, h: 3 }, { label: "Small", w: 4, h: 3 }, { label: "Large", w: 8, h: 3 }, { label: "Wide", w: 12, h: 3 }], opts: {}, options: [DENSITY], mobile: "auto",
     render: (t) => <NowPlayingTile compact={isCompact(t)} />,
   },
   top: {
@@ -52,25 +58,26 @@ export const TILES: Record<TileType, TileSpec> = {
       { key: "range", label: "Range", choices: RANGE_CHOICES },
       { key: "bars", label: "Bars", choices: [{ value: "on", label: "Show" }, { value: "off", label: "Hide" }], fallback: (t) => (t.opts.kind === "tracks" ? "on" : "off") },
     ],
+    mobile: "grow",
     render: (t) => <TopTile t={t} />,
   },
   activity: {
     label: "Activity", icon: CalendarDays, sizes: [{ label: "Large", w: 8, h: 5 }, { label: "Medium", w: 6, h: 5 }, { label: "Small", w: 4, h: 5 }, { label: "Wide", w: 12, h: 5 }],
-    resize: { minW: 4, minH: 3, maxW: 12, maxH: 10 }, opts: {}, options: [],
+    resize: { minW: 4, minH: 3, maxW: 12, maxH: 10 }, opts: {}, options: [], mobile: 170,
     render: () => <ActivityTile />,
   },
   stats: {
     label: "Stats", icon: BarChart3, sizes: [{ label: "Small", w: 4, h: 3 }, { label: "Medium", w: 4, h: 5 }, { label: "Wide", w: 12, h: 3 }],
-    opts: { metrics: ["plays", "minutes", "tracks", "artists"] }, options: [DENSITY],
+    opts: { metrics: ["plays", "minutes", "tracks", "artists"] }, options: [DENSITY], mobile: "auto",
     render: (t) => <StatsTile t={t} />,
   },
   recent: {
     label: "Recent", icon: Clock, sizes: [{ label: "Standard", w: 4, h: 12 }, { label: "Short", w: 4, h: 6 }, { label: "Wide", w: 8, h: 12 }],
-    resize: { minW: 3, minH: 3, maxW: 12, maxH: 20 }, opts: {}, options: [DENSITY],
+    resize: { minW: 3, minH: 3, maxW: 12, maxH: 20 }, opts: {}, options: [DENSITY], mobile: "grow",
     render: (t) => <RecentTile t={t} />,
   },
   range: {
-    label: "Range bar", icon: SlidersHorizontal, sizes: [{ label: "Full width", w: 12, h: 1 }], opts: {}, options: [], plain: true,
+    label: "Range bar", icon: SlidersHorizontal, sizes: [{ label: "Full width", w: 12, h: 1 }], opts: {}, options: [], plain: true, mobile: "auto",
     render: () => <RangeTile />,
   },
   profile: {
@@ -79,19 +86,18 @@ export const TILES: Record<TileType, TileSpec> = {
     render: () => <ProfileTile />,
   },
   divider: {
-    label: "Separator", icon: Minus, sizes: [{ label: "Full width", w: 12, h: 1 }], opts: { label: "" }, options: [], plain: true,
+    label: "Separator", icon: Minus, sizes: [{ label: "Full width", w: 12, h: 1 }], opts: { label: "" }, options: [], plain: true, mobile: "auto",
     render: (t) => <Divider label={String(t.opts.label || "")} />,
   },
   text: {
     label: "Text", icon: Type, sizes: [{ label: "Small", w: 4, h: 3 }, { label: "Medium", w: 4, h: 5 }, { label: "Wide", w: 8, h: 3 }, { label: "Banner", w: 12, h: 2 }],
-    resize: { minW: 3, minH: 1, maxW: 12, maxH: 10 }, opts: { text: "Hello." }, options: [],
+    resize: { minW: 3, minH: 1, maxW: 12, maxH: 10 }, opts: { text: "Hello." }, options: [], mobile: "auto",
     render: (t) => <div className="tile-body" style={{ whiteSpace: "pre-wrap", overflow: "auto" }}>{String(t.opts.text || "")}</div>,
   },
 };
 
 // The allowed size closest to a stored one, so older pages settle onto the grid.
-export function fitSize(type: TileType, w: number, h: number): TileSize {
-  const spec = TILES[type];
+export function fitSize(spec: TileSpec, w: number, h: number): TileSize {
   if (spec.resize) { // free within the range
     const r = spec.resize;
     return { label: "Custom", w: Math.max(r.minW, Math.min(r.maxW, w)), h: Math.max(r.minH, Math.min(r.maxH, h)) };

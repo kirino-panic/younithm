@@ -40,8 +40,9 @@ export function PublicShell() {
   const showRecap = admin || (!site.loading && site.data?.sections.recap !== false);
   const links = main.filter((m) => (m.to !== "/search" || canSearch) && (m.to !== "/recap" || showRecap));
 
+  // Edits the page you're on when it has a layout (home or recap), else home.
   const edit = () => {
-    if (loc.pathname !== "/") nav("/");
+    if (loc.pathname !== "/" && loc.pathname !== "/recap") nav("/");
     page.startEditing();
   };
 
