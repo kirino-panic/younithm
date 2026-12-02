@@ -44,14 +44,15 @@ function Links({ kind, ids }: { kind: Kind; ids: Record<string, string> }) {
 }
 
 // Chart labels are "2026" (all time), "2026-10" (months) or "2026-10-18" (days).
-function prettyLabel(l: string) {
+export function prettyLabel(l: string) {
   const [y, m, d] = l.split("-").map(Number);
   if (!m) return String(y);
   return new Date(y, m - 1, d || 1).toLocaleDateString(undefined, d ? { year: "numeric", month: "short", day: "numeric" } : { year: "numeric", month: "short" });
 }
 
 // Hover, focus or tap a bar to read it in a tooltip; tap again to release.
-function Chart({ points }: { points: ChartPoint[] }) {
+// label names a bar in the tooltip (prettyLabel by default).
+export function Chart({ points, label = prettyLabel, ariaLabel = "Plays over time" }: { points: ChartPoint[]; label?: (l: string) => string; ariaLabel?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const [pin, setPin] = useState<number | null>(null);
   if (!points.length) return null;
@@ -60,10 +61,10 @@ function Chart({ points }: { points: ChartPoint[] }) {
   const cur = active === null ? null : points[active];
   return (
     <div className="chart">
-      <div className="chart-plot" role="group" aria-label="Plays over time" onMouseLeave={() => setHover(null)}>
+      <div className="chart-plot" role="group" aria-label={ariaLabel} onMouseLeave={() => setHover(null)}>
         {points.map((p, i) => (
           <button key={p.label} type="button" className={`chart-col${i === active ? " on" : ""}`}
-            aria-label={`${prettyLabel(p.label)}: ${fmtNum(p.plays)} plays`} aria-pressed={pin === i}
+            aria-label={`${label(p.label)}: ${fmtNum(p.plays)} plays`} aria-pressed={pin === i}
             onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
             onClick={() => setPin((v) => (v === i ? null : i))}>
             <i style={{ height: `${(p.plays / max) * 100}%` }} />
@@ -72,7 +73,7 @@ function Chart({ points }: { points: ChartPoint[] }) {
         {cur && active !== null && (
           <div className="chart-tip num" aria-hidden
             style={{ left: `clamp(60px, ${((active + 0.5) / points.length) * 100}%, calc(100% - 60px))`, top: `max(0px, calc(${100 - (cur.plays / max) * 100}% - 40px))` }}>
-            <span>{prettyLabel(cur.label)}</span> <strong>{fmtNum(cur.plays)} {cur.plays === 1 ? "play" : "plays"}</strong>
+            <span>{label(cur.label)}</span> <strong>{fmtNum(cur.plays)} {cur.plays === 1 ? "play" : "plays"}</strong>
           </div>
         )}
       </div>

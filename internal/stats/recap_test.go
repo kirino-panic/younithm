@@ -23,7 +23,7 @@ func TestResolvePeriod(t *testing.T) {
 		{"custom", "2026-03-01", "2026-03-10", wed, dateRange{"2026-03-01", "2026-03-10"}, dateRange{"2026-02-19", "2026-02-28"}},
 		{"custom", "2026-03-01", "2026-03-01", wed, dateRange{"2026-03-01", "2026-03-01"}, dateRange{"2026-02-28", "2026-02-28"}},
 	} {
-		p, err := resolvePeriod(c.name, c.from, c.to, c.now, utc)
+		p, err := resolvePeriod(c.name, c.from, c.to, c.now, c.now, utc)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -39,17 +39,17 @@ func TestResolvePeriodTimeZones(t *testing.T) {
 		t.Skip("no tzdata")
 	}
 	// 03:00 UTC on New Year's Day is still the 31st in Los Angeles.
-	p, _ := resolvePeriod("this_year", "", "", time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC), la)
+	p, _ := resolvePeriod("this_year", "", "", time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC), time.Time{}, la)
 	if d := dates(p.from, p.to); d != (dateRange{"2025-01-01", "2025-12-31"}) {
 		t.Errorf("this_year in LA: %+v", d)
 	}
 	// March spans the switch to daylight time: starts at UTC-8, ends at UTC-7.
-	p, _ = resolvePeriod("last_month", "", "", time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC), la)
+	p, _ = resolvePeriod("last_month", "", "", time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC), time.Time{}, la)
 	if w := p.cur(); w.from != "2026-03-01T08:00:00.000Z" || w.to != "2026-04-01T07:00:00.000Z" {
 		t.Errorf("March in LA: %+v", w)
 	}
 	// A custom range over the switch is still counted in days.
-	p, _ = resolvePeriod("custom", "2026-03-07", "2026-03-09", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), la)
+	p, _ = resolvePeriod("custom", "2026-03-07", "2026-03-09", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), time.Time{}, la)
 	if d := dates(p.prevFrom, p.prevTo); d != (dateRange{"2026-03-04", "2026-03-06"}) {
 		t.Errorf("custom over DST prev: %+v", d)
 	}
@@ -61,7 +61,7 @@ func TestResolvePeriodRejects(t *testing.T) {
 		{"", "", ""}, {"decade", "", ""},
 		{"custom", "", ""}, {"custom", "2026-03-10", "2026-03-01"}, {"custom", "2026-3-1", "2026-03-02"},
 	} {
-		if _, err := resolvePeriod(c[0], c[1], c[2], now, time.UTC); err == nil {
+		if _, err := resolvePeriod(c[0], c[1], c[2], now, now, time.UTC); err == nil {
 			t.Errorf("%v: want an error", c)
 		}
 	}
@@ -86,13 +86,13 @@ func TestRecap(t *testing.T) {
 	if c := get(t, h, "/recap?period=last_month", &out); c != 200 {
 		t.Fatalf("status %d", c)
 	}
-	if out.From != "2026-05-01" || out.To != "2026-05-31" || out.Previous != (dateRange{"2026-04-01", "2026-04-30"}) || out.TZ != "UTC" {
+	if out.From != "2026-05-01" || out.To != "2026-05-31" || out.Previous == nil || *out.Previous != (dateRange{"2026-04-01", "2026-04-30"}) || out.TZ != "UTC" {
 		t.Fatalf("dates %+v", out)
 	}
 	if out.Totals != (totals{Plays: 6, DistinctTracks: 3, DistinctArtists: 3, ListenedMS: 8000}) {
 		t.Errorf("totals %+v", out.Totals)
 	}
-	if out.PreviousTotals.Plays != 1 {
+	if out.PreviousTotals == nil || out.PreviousTotals.Plays != 1 {
 		t.Errorf("previous %+v", out.PreviousTotals)
 	}
 	if a := out.Top.Artists; len(a) != 3 || a[0].Name != "New Find" || a[0].Plays != 3 || a[2].Name != "Raw" {
@@ -111,6 +111,12 @@ func TestRecap(t *testing.T) {
 	}
 	if out.LongestStreak == nil || *out.LongestStreak != (streak{3, "2026-05-02", "2026-05-04"}) {
 		t.Errorf("streak %+v", out.LongestStreak)
+	}
+
+	var all recap
+	get(t, h, "/recap?period=all_time", &all)
+	if all.From != "2026-04-10" || all.To != "2026-06-15" || all.Previous != nil || all.PreviousTotals != nil || all.Totals.Plays != 8 {
+		t.Errorf("all time %+v", all)
 	}
 
 	var empty recap

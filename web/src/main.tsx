@@ -18,6 +18,7 @@ import { Review } from "./admin/Review";
 import { Library } from "./library/Library";
 import { Scrobbles } from "./library/Scrobbles";
 import { SearchPage } from "./library/Search";
+import { RecapPage } from "./recap/Recap";
 import { Connections } from "./admin/Connections";
 import { Settings } from "./admin/Settings";
 import { Login, Setup } from "./admin/Auth";
@@ -70,6 +71,7 @@ function AppRoutes() {
           <Route path="history" element={<Navigate to="/scrobbles" replace />} />
           <Route path="library" element={<Library />} />
           <Route path="search" element={<SearchPage />} />
+          <Route path="recap" element={<RecapPage />} />
         </Route>
         <Route path="login" element={<Login />} />
         <Route path="setup" element={<Setup />} />

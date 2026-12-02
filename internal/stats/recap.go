@@ -19,10 +19,10 @@ const dateFormat = "2006-01-02"
 
 // recapPeriods are the named periods; "custom" takes from and to as dates.
 var recapPeriods = map[string]bool{
-	"last_week": true, "last_month": true, "last_year": true, "this_year": true, "custom": true,
+	"last_week": true, "last_month": true, "last_year": true, "this_year": true, "all_time": true, "custom": true,
 }
 
-var errPeriod = errors.New("period must be last_week, last_month, last_year, this_year or custom")
+var errPeriod = errors.New("period must be last_week, last_month, last_year, this_year, all_time or custom")
 var errCustom = errors.New("custom needs from and to as YYYY-MM-DD, from not after to")
 
 // period is a resolved recap period. Dates are local and inclusive; the
@@ -30,6 +30,7 @@ var errCustom = errors.New("custom needs from and to as YYYY-MM-DD, from not aft
 type period struct {
 	from, to         time.Time // local midnights: first day, day after the last
 	prevFrom, prevTo time.Time
+	noPrev           bool // all time: nothing before it to compare with
 }
 
 func midnight(y int, m time.Month, d int, loc *time.Location) time.Time {
@@ -38,8 +39,9 @@ func midnight(y int, m time.Month, d int, loc *time.Location) time.Time {
 
 // resolvePeriod works out the days a recap covers. Weeks start on Monday.
 // "This year" runs to the end of today, and is compared with last year up to
-// the same date.
-func resolvePeriod(name, from, to string, now time.Time, loc *time.Location) (period, error) {
+// the same date. "All time" runs from the day of first, the first listen (now
+// when there is none), to the end of today, and has no previous period.
+func resolvePeriod(name, from, to string, now, first time.Time, loc *time.Location) (period, error) {
 	n := now.In(loc)
 	today := midnight(n.Year(), n.Month(), n.Day(), loc)
 	var p period
@@ -60,6 +62,13 @@ func resolvePeriod(name, from, to string, now time.Time, loc *time.Location) (pe
 		jan := midnight(n.Year(), 1, 1, loc)
 		p.from, p.to = jan, today.AddDate(0, 0, 1)
 		p.prevFrom, p.prevTo = jan.AddDate(-1, 0, 0), p.to.AddDate(-1, 0, 0)
+	case "all_time":
+		f := first.In(loc)
+		p.from, p.to = midnight(f.Year(), f.Month(), f.Day(), loc), today.AddDate(0, 0, 1)
+		if p.from.After(today) {
+			p.from = today
+		}
+		p.noPrev = true
 	case "custom":
 		f, err1 := time.ParseInLocation(dateFormat, from, loc)
 		t, err2 := time.ParseInLocation(dateFormat, to, loc)
@@ -109,13 +118,13 @@ type streak struct {
 }
 
 type recap struct {
-	Period         string    `json:"period"`
-	TZ             string    `json:"tz"`
-	From           string    `json:"from"`
-	To             string    `json:"to"`
-	Previous       dateRange `json:"previous"`
-	Totals         totals    `json:"totals"`
-	PreviousTotals totals    `json:"previous_totals"`
+	Period         string     `json:"period"`
+	TZ             string     `json:"tz"`
+	From           string     `json:"from"`
+	To             string     `json:"to"`
+	Previous       *dateRange `json:"previous"` // null for all time
+	Totals         totals     `json:"totals"`
+	PreviousTotals *totals    `json:"previous_totals"` // null for all time
 	Top            struct {
 		Artists []topItem `json:"artists"`
 		Tracks  []topItem `json:"tracks"`
@@ -135,12 +144,24 @@ func (h *Handler) recap(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	name := q.Get("period")
 	loc := zone(q.Get("tz"))
-	p, err := resolvePeriod(name, q.Get("from"), q.Get("to"), h.now(), loc)
+	ctx := r.Context()
+	first := h.now()
+	if name == "all_time" {
+		var f sql.NullString
+		if err := h.read.QueryRowContext(ctx, `SELECT MIN(played_at) FROM scrobble WHERE user_id = 1`).Scan(&f); err != nil {
+			log.Printf("stats: recap: %v", err)
+			apiError(w, 500, "internal error")
+			return
+		}
+		if t, err := time.Parse(time.RFC3339Nano, f.String); f.Valid && err == nil {
+			first = t
+		}
+	}
+	p, err := resolvePeriod(name, q.Get("from"), q.Get("to"), h.now(), first, loc)
 	if err != nil {
 		apiError(w, 400, err.Error())
 		return
 	}
-	ctx := r.Context()
 	key := name + "|" + loc.String() + "|" + bound(p.from) + "|" + bound(p.to)
 	out, err := h.recaps.get(ctx, h, key, func() (*recap, error) { return h.buildRecap(ctx, name, p, loc) })
 	if err != nil {
@@ -154,13 +175,18 @@ func (h *Handler) recap(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) buildRecap(ctx context.Context, name string, p period, loc *time.Location) (*recap, error) {
 	cur := p.cur()
 	cd := dates(p.from, p.to)
-	out := &recap{Period: name, TZ: loc.String(), From: cd.From, To: cd.To, Previous: dates(p.prevFrom, p.prevTo)}
+	out := &recap{Period: name, TZ: loc.String(), From: cd.From, To: cd.To}
 	var err error
 	if out.Totals, err = h.totals(ctx, cur); err != nil {
 		return nil, err
 	}
-	if out.PreviousTotals, err = h.totals(ctx, p.prev()); err != nil {
-		return nil, err
+	if !p.noPrev {
+		prev := dates(p.prevFrom, p.prevTo)
+		pt, err := h.totals(ctx, p.prev())
+		if err != nil {
+			return nil, err
+		}
+		out.Previous, out.PreviousTotals = &prev, &pt
 	}
 	for kind, dst := range map[string]*[]topItem{
 		"artists": &out.Top.Artists, "tracks": &out.Top.Tracks, "albums": &out.Top.Albums,

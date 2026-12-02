@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Home, Library, List, LogIn, Pencil, Search, Settings, type LucideIcon } from "lucide-react";
+import { Home, Library, List, LogIn, Pencil, Search, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { useSession } from "../session";
 import { endpoints } from "../api";
 import { useData } from "../ui";
@@ -12,6 +12,7 @@ const main: { to: string; label: string; icon: LucideIcon }[] = [
   { to: "/search", label: "Search", icon: Search },
   { to: "/library", label: "Library", icon: Library },
   { to: "/scrobbles", label: "Scrobbles", icon: List },
+  { to: "/recap", label: "Recap", icon: Sparkles },
 ];
 
 export function PublicShell() {
@@ -36,7 +37,8 @@ export function PublicShell() {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [canSearch, nav]);
-  const links = main.filter((m) => m.to !== "/search" || canSearch);
+  const showRecap = admin || (!site.loading && site.data?.sections.recap !== false);
+  const links = main.filter((m) => (m.to !== "/search" || canSearch) && (m.to !== "/recap" || showRecap));
 
   const edit = () => {
     if (loc.pathname !== "/") nav("/");

@@ -136,6 +136,19 @@ export interface Stats {
   listened_ms: number; per_day: { date: string; plays: number }[];
 }
 
+export type RecapPeriod = "last_week" | "last_month" | "last_year" | "this_year" | "all_time" | "custom";
+export interface RecapTotals { plays: number; distinct_tracks: number; distinct_artists: number; listened_ms: number }
+// Dates are the viewer's local days, inclusive (YYYY-MM-DD). All time has no previous period.
+export interface Recap {
+  period: RecapPeriod; tz: string; from: string; to: string; previous: { from: string; to: string } | null;
+  totals: RecapTotals; previous_totals: RecapTotals | null;
+  top: { artists: TopItem[]; tracks: TopItem[]; albums: TopItem[] };
+  discoveries: { artists: number; tracks: number; top_artists: TopItem[]; top_tracks: TopItem[] };
+  per_day: { date: string; plays: number }[]; per_hour: number[];
+  busiest_day: { date: string; plays: number } | null;
+  longest_streak: { days: number; from: string; to: string } | null;
+}
+
 export type LibraryKind = "artists" | "albums" | "tracks";
 export type LibrarySort = "plays" | "name" | "last";
 export interface LibraryItem { id: number; name: string; artist?: string; artists?: Credit[]; album_id?: number; album?: string; plays: number; last_played: string | null; image?: string }
@@ -226,6 +239,11 @@ export const endpoints = {
     api.get<{ total: number; items: LibraryItem[] }>(`/api/v1/library/${kind}?sort=${sort}&limit=60&offset=${offset}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   site: () => api.get<{ sections: Record<string, boolean> }>("/api/v1/site"),
   // tz: per_day is counted in the viewer's days, so "today" is theirs.
+  recap: (period: RecapPeriod, from = "", to = "") => {
+    const q = new URLSearchParams({ period, tz: viewerTimeZone() });
+    if (period === "custom") { q.set("from", from); q.set("to", to); }
+    return api.get<Recap>(`/api/v1/recap?${q}`);
+  },
   stats: (range: Range) => api.get<Stats>(`/api/v1/stats?range=${range}&tz=${encodeURIComponent(viewerTimeZone())}`),
 
   page: () => api.get<{ page: unknown }>("/api/v1/site/page"),
